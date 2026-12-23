@@ -1,0 +1,15 @@
+{
+  "name":"Maiden's Walk",
+  "order":10,
+  "sourceSeconds":170.0,
+  "terrain":[[1,0,0],[2,0,0],[1,1,0],[2,1,0],[3,1,0],[1,2,0],[2,2,0],[3,2,0],[0,3,0],[1,3,0]],
+  "grills":[[0,0,0],[3,0,0],[0,1,0]],
+  "walls":[],
+  "ladders":[],
+  "player":{"pos":[2,2,0],"facing":"N"},
+  "sausages":[{"pos":[1,0,0],"axis":"Y"}],
+  "goal":{"cookAll":true,"returnHome":true,"requireFacing":true},
+  "world":1,
+  "review":"reachable",
+  "uncertainty":"The two southern cells and west edge have limited visibility."
+}

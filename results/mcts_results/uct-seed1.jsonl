@@ -1,0 +1,1 @@
+{"world": 2, "order": 22, "file": "22-beautiful-horizon.json", "name": "Beautiful Horizon", "tas": 97, "outcome": "budget", "actions": null, "firstPathLength": null, "states": 234600, "iterations": 222464, "bestCooked": "6/8", "seconds": 240.47, "pruned": {"noop": 268645, "fatal": 25052, "duplicate": 361560, "exhausted": 194281}}

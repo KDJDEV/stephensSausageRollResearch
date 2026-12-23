@@ -1,0 +1,15 @@
+{
+  "name":"Comely Hearth",
+  "order":4,
+  "sourceSeconds":58.0,
+  "terrain":[[2,0,0],[3,0,0],[4,0,0],[0,1,0],[1,1,0],[2,1,0],[3,1,0],[0,2,0],[1,2,0],[3,2,0],[0,3,0],[3,3,0],[0,4,0],[1,4,0],[2,4,0]],
+  "grills":[[2,2,0],[1,3,0],[2,3,0]],
+  "walls":[],
+  "ladders":[],
+  "player":{"pos":[2,1,0],"facing":"W"},
+  "sausages":[{"pos":[0,2,0],"axis":"X"},{"pos":[3,2,0],"axis":"X"}],
+  "goal":{"cookAll":true,"returnHome":true,"requireFacing":true},
+  "world":1,
+  "review":"reachable",
+  "uncertainty":"The east end hangs beyond the walking area. Check the north shelf."
+}

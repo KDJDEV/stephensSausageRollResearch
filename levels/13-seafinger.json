@@ -1,0 +1,15 @@
+{
+  "name":"Seafinger",
+  "order":13,
+  "sourceSeconds":218.5,
+  "terrain":[[0,0,0],[0,1,0],[3,1,0],[4,1,0],[0,2,0],[3,3,0],[4,3,0],[3,4,0],[4,4,0]],
+  "grills":[[1,0,0],[2,0,0],[1,1,0],[2,1,0],[1,2,0],[2,2,0]],
+  "walls":[],
+  "ladders":[],
+  "player":{"pos":[4,3,0],"facing":"N"},
+  "sausages":[{"pos":[3,0,0],"axis":"Y"},{"pos":[3,3,0],"axis":"Y"}],
+  "goal":{"cookAll":true,"returnHome":true,"requireFacing":true},
+  "world":1,
+  "review":"reachable",
+  "uncertainty":"The tile at (4,2,0) is water. The initial overhang is inferred."
+}

@@ -1,0 +1,17 @@
+{
+  "name":"Cold Sausage",
+  "order":37,
+  "world":3,
+  "review":"layout",
+  "sourceSeconds":968.933,
+  "uncertainty":"The west bed spans six by three. Unlit bars are still grills. A single high tile projects from the deck. The home spiral briefly covers the southeast roller and the bridge elevation is inferred.",
+  "terrain":[[4,2,1],[5,0,1],[5,1,1],[5,2,1],[5,3,1],[5,4,1],[6,0,1],[6,1,1],[6,2,1],[6,3,1],[6,4,1],[7,0,1],[7,1,1],[7,2,1],[7,3,1],[7,4,1],[8,0,1],[8,1,1],[8,2,1],[8,3,1],[8,4,1],[9,0,1],[9,1,1],[9,2,1],[9,3,1],[9,4,1],[10,0,1],[10,1,1],[10,2,1],[10,3,1],[10,4,1]],
+  "grills":[[-2,1,0],[-2,2,0],[-2,3,0],[-1,1,0],[-1,2,0],[-1,3,0],[0,1,0],[0,2,0],[0,3,0],[1,1,0],[1,2,0],[1,3,0],[2,1,0],[2,2,0],[2,3,0],[3,1,0],[3,2,0],[3,3,0]],
+  "walls":[],
+  "ladders":[],
+  "player":{"pos":[9,4,1],"facing":"W"},
+  "sausages":[{"pos":[6,1,1],"axis":"X"},{"pos":[8,1,1],"axis":"X"},{"pos":[6,2,1],"axis":"X"},{"pos":[6,3,1],"axis":"X"},{"pos":[8,3,1],"axis":"X"}],
+  "goal":{"cookAll":true,"returnHome":true,"requireFacing":true},
+  "hdOpening":9781,
+  "hdFrames":[9787,9810,9885,9945,10050,10080,10185]
+}

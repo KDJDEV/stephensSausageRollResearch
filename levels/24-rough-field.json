@@ -1,0 +1,18 @@
+{
+  "name":"Rough Field",
+  "order":24,
+  "world":2,
+  "review":"replay",
+  "sourceSeconds":561.5,
+  "uncertainty":"The dock is in the third column, aligned with the east sausage. The north stalks are passable. A three-by-three L surrounds the grate. The back edge behind its east tip is partly hidden.",
+  "terrain":[[-1,-1,0],[-1,0,0],[-1,1,0],[-1,2,0],[-1,3,0],[0,-1,0],[0,0,0],[0,1,0],[0,2,0],[0,3,0],[1,-1,0],[1,0,0],[1,1,0],[1,2,0],[1,3,0],[2,-1,0],[2,0,0],[2,1,0],[2,2,0],[2,3,0],[3,-1,0],[3,0,0],[3,1,0],[3,2,0],[3,3,0],[4,-1,0],[4,0,0],[4,1,0],[4,2,0],[4,3,0],[5,-1,0],[5,0,0],[5,1,1],[5,2,0],[5,3,0],[6,-1,0],[6,0,0],[6,1,1],[7,1,1],[7,2,1],[7,3,1]],
+  "grills":[[6,2,0],[6,3,0]],
+  "walls":[[3,1,0]],
+  "ladders":[],
+  "player":{"pos":[1,0,0],"facing":"E"},
+  "sausages":[{"pos":[0,2,0],"axis":"Y"},{"pos":[1,2,0],"axis":"Y"}],
+  "goal":{"cookAll":true,"returnHome":true,"requireFacing":true},
+  "crossBars":[[6,2,0],[6,3,0]],
+  "hdFrames":[7592,7635,7740,7770,7830,7965],
+  "hdOpening":7584
+}

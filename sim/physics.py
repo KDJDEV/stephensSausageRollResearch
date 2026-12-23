@@ -1,0 +1,806 @@
+"""A private, single-action workspace. Rollback discards this entire object."""
+
+from dataclasses import replace
+from sim.engine import D, State, Fork, Blocked, add
+
+DOWN = (0, 0, -1)
+UP = (0, 0, 1)
+
+
+def reverse(v):
+    return tuple(-x for x in v)
+
+
+class Motion:
+    def __init__(self, level, state):
+        self.level = level
+        self.old = state
+        self.pos = state.pos
+        self.facing = state.facing
+        self.held = state.skewered
+        self.loose = state.looseFork
+        self.head = state.head
+        self.links = list(state.sausages)
+        self.decks = list(state.platforms)
+        self.status = "playing"
+        self.continuousHeat = set()
+
+    @property
+    def tip(self):
+        return None if self.loose else add(self.pos, D[self.facing])
+
+    def forkAt(self, p):
+        return self.loose is not None and not self.loose.lost and self.loose.pos == p
+
+    def locations(self):
+        return {p: i for i, b in enumerate(self.links) if not b.lost for p in b.cells()}
+
+    def deckAt(self, p):
+        return any(not k.sunk and p in k.cells for k in self.decks)
+
+    def hot(self, p):
+        return p in self.level.grills or any(
+            not k.sunk and p in k.hot for k in self.decks
+        )
+
+    def structureAt(self, p):
+        return any(not k.sunk and p in k.blocks for k in self.decks)
+
+    def supported(self, p, taken):
+        return (
+            self.level.support(p, taken) or self.forkAt(add(p, DOWN)) or self.deckAt(p)
+        )
+
+    def run(self, action, rider):
+        """Resolve translation or both turn legs, followed by the goal predicate."""
+        d, f = D[action], D[self.facing]
+        ladder = self.level.ladders.get((self.pos, d))
+        if self.decks:
+            ladder = self.deckLadder(d, ladder)
+        if (
+            self.loose
+            and ladder
+            and d != (f if ladder[2] > self.pos[2] else reverse(f))
+        ):
+            ladder = None
+        if (
+            ladder
+            and ladder[2] > self.pos[2]
+            and not self.loose
+            and d in (f, reverse(f))
+        ):
+            raise Blocked("Face sideways to climb with the fork")
+        if rider is not None:
+            self.translate(reverse(d), None, rider)
+        elif ladder or self.held is not None or d == f or d == reverse(f):
+            self.translate(d, ladder, None)
+        else:
+            self.turn(action, d, f)
+        if self.decks and self.level.gravityDecks:
+            self.resolvePlatforms()
+        self.checkPose()
+        if self.level.fences:
+            # A turn or a sideways carry can end astride a rail even if
+            # neither endpoint crossed that edge on its way to the new pose.
+            if self.tip:
+                self.checkEdge(self.pos, self.tip)
+            for link in self.links:
+                if not link.lost:
+                    self.checkEdge(*link.cells())
+        if self.status == "playing" and all(b.heat == (1, 1, 1, 1) for b in self.links):
+            if not self.level.returnHome or (
+                self.pos == self.level.dockPos
+                and (
+                    not self.level.requireFacing or self.facing == self.level.dockFacing
+                )
+            ):
+                self.status = "won"
+        return self.snapshot()
+
+    def snapshot(self):
+        return self.level.autoEquip(
+            State(
+                self.pos,
+                self.facing,
+                tuple(self.links),
+                self.status,
+                self.held,
+                self.loose,
+                self.head,
+                tuple(self.decks),
+            )
+        )
+
+    def checkEdge(self, p, q):
+        if (p, q) in self.level.fences:
+            raise Blocked(f"Fence between {p} and {q}")
+
+    def turn(self, action, d, f):
+        clockwise = f[0] * d[1] - f[1] * d[0] > 0
+        if self.head is not None:
+            b = self.links[self.head].pivot(self.pos, clockwise)
+            # The free end crosses the diagonal before reaching its new cell.
+            pivot = add(self.pos, UP)
+            start = next(p for p in self.links[self.head].cells() if p != pivot)
+            end = next(p for p in b.cells() if p != pivot)
+            corner = tuple(x + y - z for x,y,z in zip(start, end, pivot))
+            other = self.locations()
+            blocked = any(
+                self.level.solid(p)
+                or self.structureAt(p)
+                or self.forkAt(p)
+                or other.get(p) not in (None, self.head)
+                for p in (*b.cells(), corner)
+            ) or (start, corner) in self.level.fences or (corner, end) in self.level.fences
+            # Stephen can rotate underneath a stationary load. The fork
+            # still has to clear its own arc at body height.
+            if not blocked:
+                self.links[self.head] = b
+        if not self.loose:
+            corner = add(self.tip, d)
+            for target, delta in ((corner, d), (add(self.pos, d), reverse(f))):
+                self.checkEdge(add(target, reverse(delta)), target)
+                if self.level.solid(target):
+                    # A post at the end of the arc stops the turn but the
+                    # corner has already been swept (HD frames 545–552).
+                    # Only a side push with a clear return path can survive.
+                    if (target != corner and self.old.head is None
+                            and self.links != list(self.old.sausages)):
+                        self.push([self.tip], reverse(d), self.pos, self.tip)
+                        return
+                    raise Blocked(f"Fork blocked by solid terrain at {target}")
+                self.push([target], delta, self.pos, target, sweeping=target == corner)
+        self.facing = action
+
+    def translate(self, d, ladder, rider):
+        f = D[self.facing]
+        dest = ladder or add(self.pos, d)
+        delta = tuple(b - a for a, b in zip(self.pos, dest))
+        self.checkEdge(self.pos, dest)
+        if self.tip:
+            self.checkEdge(self.tip, add(dest, f))
+        if ladder and abs(delta[2]) > 1:
+            # A tall ladder uses one action. Check the outside column along
+            # the whole shaft, including the carried fork and its free end.
+            bottom, top = sorted((self.pos, dest), key=lambda p: p[2])
+            occupied = self.locations()
+            carried = [self.pos]
+            if self.tip:
+                carried.append(self.tip)
+            if self.held is not None:
+                carried.extend(self.links[self.held].cells())
+            for point in carried:
+                for z in range(bottom[2] + 1, top[2] + 1):
+                    cell = (
+                        bottom[0] + point[0] - self.pos[0],
+                        bottom[1] + point[1] - self.pos[1],
+                        z,
+                    )
+                    if (
+                        self.level.solid(cell)
+                        or self.forkAt(cell)
+                        or occupied.get(cell) not in (None, self.held, self.head)
+                    ):
+                        raise Blocked(f"Ladder obstructed at {cell}")
+        if self.level.solid(dest):
+            raise Blocked(f"Player blocked by solid terrain at {dest}")
+        # Check only the feet. The fork may project beyond the bank.
+        # Reject before resolving a push, even if it would lose a sausage.
+        if rider is None and not ladder and not self.supported(dest, self.locations()):
+            raise Blocked(f"No footing at {dest}")
+        tip = None if self.loose else add(dest, f)
+        if tip and self.level.solid(tip):
+            raise Blocked(f"Fork blocked by solid terrain at {tip}")
+        if ladder and any(
+            p in b.cells()
+            for p in (dest, tip)
+            for i, b in enumerate(self.links)
+            if not b.lost and i not in (self.held, self.head)
+        ):
+            raise Blocked("A sausage is blocking the ladder")
+        targets = [dest] if not tip else [dest, tip]
+        load = None
+        if self.head is not None:
+            # Resolve head-height contacts in the same push as the body
+            # and fork. A fixed obstacle stops only the load.
+            link = self.links[self.head]
+            if not delta[2] and not any(
+                self.level.solid(add(p, delta)) or self.structureAt(add(p, delta))
+                or self.forkAt(add(p, delta)) for p in link.cells()
+            ):
+                load, self.head = self.head, None
+            else:
+                self.carryHead(delta)
+        self.push(targets, delta, dest, tip, translating=True, rider=rider, load=load)
+        if self.hot(dest):
+            if self.old.skewered is not None or ladder or rider is not None:
+                raise Blocked(f"Cannot step onto the grill at {dest} during this move")
+            if self.held is not None:
+                # The outward thrust pinned a link. Retract it through normal
+                # contact and heat resolution, within the same transaction.
+                self.push([self.pos, self.tip], reverse(delta), self.pos, self.tip)
+            dest = self.pos
+            if self.head is not None:
+                self.carryHead(reverse(delta))
+        self.pos = dest
+        if rider is not None:
+            base = self.links[rider]
+            if base.lost:
+                self.status = "lost"
+            elif base.pos[2] + 1 < self.pos[2]:
+                self.descend(base.pos[2] + 1, d)
+        if self.decks and not self.level.gravityDecks:
+            self.sinkDecks()
+
+    def checkPose(self):
+        taken = self.locations()
+        if self.decks and (
+            self.hot(self.pos)
+            or self.structureAt(self.pos)
+            or self.structureAt(self.tip)
+        ):
+            raise Blocked("Structure obstructs player or fork")
+        if self.pos in taken or self.forkAt(self.pos) or self.level.solid(self.pos):
+            raise Blocked(f"Player collision at {self.pos}")
+        if self.tip and (
+            self.level.solid(self.tip)
+            or self.forkAt(self.tip)
+            or taken.get(self.tip) != self.held
+        ):
+            raise Blocked(f"Fork collision at {self.tip}")
+        if not self.supported(self.pos, taken) and self.status != "lost":
+            raise Blocked(f"No footing for the player at {self.pos}")
+
+    def carryHead(self, delta):
+        i = self.head
+        candidate = self.links[i].moved(delta, False)
+        cells = self.locations()
+        if any(
+            self.level.solid(p)
+            or self.structureAt(p)
+            or self.forkAt(p)
+            or cells.get(p) not in (None, i)
+            for p in candidate.cells()
+        ):
+            # Leave both halves in world coordinates. The support pass
+            # catches the other half if Stephen is still underneath it,
+            # or drops the link vertically once he steps clear.
+            self.head = None
+        else:
+            self.links[i] = candidate
+
+    def descend(self, z, d):
+        """The sausage has settled. Follow its vertical path and test the fork."""
+        distance = self.pos[2] - z
+        taken = self.locations()
+        for j in range(1, distance + 1):
+            p = add(self.pos, DOWN, j)
+            if (
+                self.level.solid(p)
+                or self.structureAt(p)
+                or p in taken
+                or self.forkAt(p)
+            ):
+                raise Blocked(f"No landing at {p}")
+        if self.tip:
+            oldTip = self.tip
+            collision = next(
+                (
+                    j
+                    for j in range(1, distance + 1)
+                    if self.level.solid(add(oldTip, DOWN, j))
+                    or self.structureAt(add(oldTip, DOWN, j))
+                    or taken.get(add(oldTip, DOWN, j)) not in (None, self.held)
+                ),
+                None,
+            )
+            # d is the actual rolling direction, opposite the key.
+            backward = D[self.facing] == reverse(d)
+            if (backward and distance >= 2) or collision:
+                # A backward roll leaves the handle on the departure lip.
+                if self.held is not None:
+                    self.loose = Fork(oldTip, self.facing, self.held)
+                    self.held = None
+                else:
+                    self.loose = Fork(oldTip, self.facing)
+            elif self.held is not None:
+                self.links[self.held] = self.links[self.held].moved(
+                    (0, 0, -distance), False
+                )
+        self.pos = (*self.pos[:2], z)
+        if self.hot(self.pos):
+            raise Blocked("Cannot land on a grill")
+        if self.head is not None:
+            self.head = None
+        self.settle(set(), self.pos, self.tip)
+        self.settleFork()
+
+    def push(self, targets, delta, body, tip, translating=False, rider=None, load=None, sweeping=False):
+        """Collect direct contacts and carried stacks before committing any movement."""
+        occupied = self.locations()
+        moving = {}
+        carried = set()
+        shifted = {}
+        solidParts = {
+            p: i
+            for i, k in enumerate(self.decks)
+            if k.rigid and not k.sunk
+            for p in k.blocks
+        }
+        tops = {
+            p: i
+            for i, k in enumerate(self.decks)
+            if k.rigid and not k.sunk
+            for p in k.cells
+        }
+        # A moving platform can enclose one end between its own floor
+        # and overhang. Bank contact alone leaves an ordinary roller free.
+        # Snapshot contacts before shifting any part of the assembly.
+        locked = {
+            occupied[p] for p, owner in tops.items()
+            if p in occupied and (
+                solidParts.get(add(p, UP)) == owner
+                or tops.get(add(p, UP)) == owner
+            )
+        } if tops else set()
+
+        def rolls(i):
+            return (i not in locked and i not in carried and i != self.held
+                    and self.links[i].transverse(delta))
+
+        pending = list(targets)
+        f = D[self.facing]
+        shiftedFork = False
+        released = False
+
+        def schedule(i, steps=1):
+            if moving.get(i, 0) >= steps:
+                return
+            if i == self.head:
+                raise Blocked("Contact with a head load")
+            previous = moving.get(i, 0)
+            moving[i] = steps
+            for j in range(previous + 1, steps + 1):
+                for p in self.links[i].cells():
+                    if self.level.fences:
+                        self.checkEdge(add(p, delta, j - 1), add(p, delta, j))
+                    pending.append(add(p, delta, j))
+
+        if load is not None:
+            # Gravity re-evaluates head ownership after all contacts move.
+            carried.add(load)
+            schedule(load)
+        if rider is not None:
+            schedule(rider)
+        if self.held is not None:
+            # A fixed obstruction can scrape the off-axis half off the fork.
+            def pinned(p):
+                # A rail catching the unpierced half strips the link off
+                # the retracting fork, just like a post (Sad Farm).
+                if (add(p, reverse(delta)), p) in self.level.fences:
+                    return True
+                i = occupied.get(p)
+                if i is None or i == self.held:
+                    return self.level.solid(p)
+                return any(
+                    self.level.solid(add(q, delta)) for q in self.links[i].cells()
+                )
+
+            if delta == reverse(f) and any(
+                pinned(add(q, delta)) for q in self.links[self.held].cells()
+            ):
+                self.held = None
+                released = True
+            else:
+                schedule(self.held)
+
+        def moveStructure(index, distance=1):
+            """Queue a rigid assembly and everything borne exclusively by it.
+
+            Propagate contact through connected structures before committing.
+            An end resting on the bank can slide free of a departing deck.
+            """
+            nonlocal shiftedFork
+            if shifted.get(index, 0) >= distance:
+                return
+            if delta[2]:
+                raise Blocked("Cannot lift a floating structure")
+            deck = self.decks[index]
+            if self.pos in deck.cells:
+                raise Blocked("Cannot push the deck underfoot")
+            previous = shifted.get(index, 0)
+            shifted[index] = distance
+            for j in range(previous + 1, distance + 1):
+                for p in deck.cells + deck.blocks:
+                    q = add(p, delta, j)
+                    self.checkEdge(add(q, delta, -1), q)
+                    if self.level.solid(q) or (
+                        p in deck.cells and q in self.level.surfaces
+                    ):
+                        raise Blocked("Structure caught on land")
+                    # A deck surface at z is the floor of the voxel at z.
+                    # A separate arm can slide across it (Wobblecliff).
+                    # Two solids, or two floor tiles, still push each other.
+                    owner = (solidParts if p in deck.blocks else tops).get(q)
+                    if owner is not None and owner != index:
+                        moveStructure(owner, distance - j + 1)
+                    if p in deck.blocks:
+                        if q in occupied:
+                            schedule(occupied[q], distance - j + 1)
+                        if self.forkAt(q) and distance > 1:
+                            raise Blocked("Fork caught in moving structure")
+                        pending.append(q)
+            for i, link in enumerate(self.links):
+                if (
+                    link.lost
+                    or (i in moving and i not in carried)
+                    or i in (self.held, self.head)
+                ):
+                    continue
+                feet = link.cells()
+                if any(p in deck.cells for p in feet) and all(
+                    not self.level.support(p, occupied)
+                    and tops.get(p, index) in shifted
+                    for p in feet
+                ):
+                    schedule(i, distance)
+                    carried.add(i)
+            if (
+                self.loose
+                and not self.loose.lost
+                and self.loose.pos in deck.cells
+                and not shiftedFork
+            ):
+                if distance > 1:
+                    raise Blocked("Detached fork on fast structure")
+                shiftedFork = True
+                pending.append(add(self.loose.pos, delta))
+
+        def gather():
+            nonlocal shiftedFork
+            while pending:
+                p = pending.pop()
+                if p in solidParts:
+                    moveStructure(solidParts[p])
+                if self.level.solid(p):
+                    raise Blocked(f"Sausage blocked by solid terrain at {p}")
+                if self.forkAt(p) and not shiftedFork:
+                    self.checkEdge(p, add(p, delta))
+                    shiftedFork = True
+                    if self.loose.pinned is not None:
+                        schedule(self.loose.pinned)
+                    else:
+                        pending.append(add(p, delta))
+                i = occupied.get(p)
+                if i is not None:
+                    schedule(i)
+
+        try:
+            if translating and not delta[2]:
+                for index, k in enumerate(self.decks):
+                    if (
+                        k.rigid
+                        and not k.sunk
+                        and k.rung
+                        and D[k.direction] == delta
+                        and f == reverse(delta)
+                        and self.pos == add(add(k.rung, delta), DOWN)
+                    ):
+                        moveStructure(index)
+            gather()
+        except Blocked:
+            # A blocked chain transmits pressure to its nearest link. The
+            # tine enters that link only. No speculative push was committed.
+            if (
+                rider is None
+                and translating
+                and self.held is None
+                and not self.loose
+                and delta == f
+                and load is None
+                and tip in occupied
+                and occupied[tip] in moving
+                and not released
+            ):
+                self.held = occupied[tip]
+                return
+            if (
+                shiftedFork
+                and self.loose.pinned is None
+                and D[self.loose.facing] == delta
+                and add(self.loose.pos, delta) in occupied
+                and len(moving) == 1
+            ):
+                where = add(self.loose.pos, delta)
+                self.loose = replace(self.loose, pos=where, pinned=occupied[where])
+                return
+            raise
+        if not delta[2] and moving:
+            # Reconstruct the start of this push leg, including the second
+            # leg of a sweep. Only the equipped fork can carry a projecting end.
+            forkLoad = None
+            if tip is not None:
+                forkLoad = occupied.get(add(add(tip, delta, -1), UP))
+            # Propagate support moves from low to high. A stationary support
+            # under either end prevents an automatic carry.
+            for i in sorted(range(len(self.links)), key=lambda j: self.links[j].pos[2]):
+                b = self.links[i]
+                if not b.pos[2] or b.lost or i in moving or i == self.head:
+                    continue
+                bases = {
+                    occupied[add(p, DOWN)]
+                    for p in b.cells()
+                    if add(p, DOWN) in occupied
+                }
+                if not bases or not bases.issubset(moving):
+                    continue
+                # A parallel rolling base can drive a passenger over a fixed
+                # support under its projecting end (Cold Jag).
+                driven = b.transverse(delta) and all(
+                    self.links[j].axis == b.axis for j in bases
+                )
+                if not driven and any(self.supported(p, set()) for p in b.cells()):
+                    continue
+                # Translation and rolling are separate. A crosswise rider
+                # travels with the top surface of a roller. Its own cargo
+                # inherits that displacement without another driving roll.
+                if i == forkLoad:
+                    if not translating:
+                        # A turning fork slides out from under a shared load.
+                        continue
+                    # A shared load travels with the tines. The roller below
+                    # it can still turn and expose a different cooking face.
+                    carried.add(i)
+                    steps = 1
+                else:
+                    rotating = {j for j in bases if rolls(j)}
+                    steps = max(
+                        moving[j]
+                        * (2 if j in rotating and self.links[j].axis != b.axis else 1)
+                        for j in bases
+                    )
+                    if not rotating or not b.transverse(delta):
+                        carried.add(i)
+                # Cold Jag: a ledge arrests the passenger while the rollers
+                # keep traveling. Gravity resolves the remaining supports.
+                if any(
+                    self.level.solid(add(p, delta, j))
+                    for p in b.cells()
+                    for j in range(1, steps + 1)
+                ):
+                    continue
+                schedule(i, steps)
+                gather()
+        if self.decks:
+            # A roller underneath a solid overhang drives the assembly.
+            # The top tangent travels twice as far as the cylinder center.
+            # A sliding or carried base transfers only its own displacement.
+            if moving and not delta[2]:
+                for index, deck in enumerate(self.decks):
+                    if deck.sunk or not deck.rigid or index in shifted:
+                        continue
+                    bases = {
+                        occupied[add(p, DOWN)]
+                        for p in deck.blocks + deck.cells
+                        if add(p, DOWN) in occupied
+                    }
+                    if bases and bases.issubset(moving):
+                        # Wobblecliff: a lengthwise shove can slide the roller
+                        # under the sheet Stephen is standing on. There is
+                        # no rolling contact to propel that sheet.
+                        if self.pos in deck.cells and all(
+                            not rolls(j) for j in bases
+                        ):
+                            continue
+                        drive = max(moving[j] * (2 if rolls(j) else 1) for j in bases)
+                        moveStructure(index, drive)
+                        gather()
+            self.continuousHeat = {
+                (i, j)
+                for i in carried
+                for j, p in enumerate(self.links[i].cells())
+                if tops.get(p) in shifted and self.hot(p)
+            }
+            for index in shifted:
+                self.decks[index] = self.decks[index].moved(
+                    tuple(v * shifted[index] for v in delta)
+                )
+            if shifted:
+                # Block bottoms can touch the surface of another group.
+                for parts in ("cells", "blocks"):
+                    points = [
+                        p
+                        for k in self.decks
+                        if k.rigid and not k.sunk
+                        for p in getattr(k, parts)
+                    ]
+                    if len(points) != len(set(points)):
+                        raise Blocked("Overlapping structures")
+            if shifted and (self.structureAt(body) or self.structureAt(tip)):
+                raise Blocked("Displaced structure hits the player")
+            self.shiftDecks(moving, delta, targets, occupied)
+        if shiftedFork:
+            self.loose = replace(self.loose, pos=add(self.loose.pos, delta))
+        for i, steps in moving.items():
+            b = self.links[i]
+            if self.loose and self.loose.pinned == i and not shiftedFork:
+                self.loose = replace(self.loose, pos=add(self.loose.pos, delta, steps))
+            roll = steps % 2 == 1 and rolls(i)
+            self.links[i] = b.moved(tuple(v * steps for v in delta), roll)
+        if (moving or released or shiftedFork or self.decks or self.old.head is not None
+                or (not translating and not sweeping and any(b.pos[2] for b in self.links))):
+            self.settle(set(moving), body, tip, sweeping=sweeping)
+            self.settleFork()
+
+    def settleFork(self):
+        if not self.loose or self.loose.lost:
+            return
+        fork = self.loose
+        if fork.pinned is not None:
+            b = self.links[fork.pinned]
+            self.loose = replace(fork, pos=(*fork.pos[:2], b.pos[2]), lost=b.lost)
+            return
+        cells = self.locations()
+        p = fork.pos
+        if self.level.solid(p) or self.structureAt(p) or p in cells:
+            raise Blocked(f"No room for the fork at {p}")
+        while not self.supported(p, cells):
+            if p[2] == 0:
+                self.loose = replace(fork, pos=p, lost=True)
+                return
+            p = add(p, DOWN)
+        self.loose = replace(fork, pos=p)
+
+    def settle(self, moving, body, tip, sweeping=False):
+        # During the first leg only, defer the fall until the fork clears.
+        transient = add(tip, UP) if sweeping else None
+        taken = set()
+        for i in sorted(range(len(self.links)), key=lambda j: self.links[j].pos[2]):
+            b = self.links[i]
+            if b.lost:
+                continue
+            while i not in (self.held, self.head) and not any(
+                p == transient or self.supported(p, taken) for p in b.cells()
+            ):
+                if add(body, UP) in b.cells() and self.head is None:
+                    self.head = i
+                    break
+                moving.add(i)
+                if b.pos[2] == 0:
+                    self.status = "lost"
+                    b = replace(b, lost=True)
+                    break
+                b = b.moved(DOWN)
+            if not b.lost:
+                heat = list(b.heat)
+                for j, p in enumerate(b.cells()):
+                    if (
+                        p == body
+                        or (p == tip and i != self.held)
+                        or p in taken
+                        or self.structureAt(p)
+                        or self.level.solid(p)
+                        or (self.forkAt(p) and self.loose.pinned != i)
+                    ):
+                        raise Blocked(f"Sausage collision at {p}")
+                    taken.add(p)
+                    if (
+                        i in moving
+                        and self.hot(p)
+                        and (i, j) not in self.continuousHeat
+                    ):
+                        k = b.down * 2 + j
+                        heat[k] = min(2, heat[k] + 1)
+                        if heat[k] == 2 and self.status != "lost":
+                            self.status = "burned"
+                b = replace(b, heat=tuple(heat))
+            self.links[i] = b
+
+    def deckLadder(self, d, ladder):
+        for deck in self.decks:
+            if deck.sunk or not deck.rung:
+                continue
+            outward = D[deck.direction]
+            low = add(add(deck.rung, outward), DOWN)
+            if self.pos == low and d == reverse(outward):
+                return deck.rung
+            if self.pos == deck.rung and d == outward:
+                return low
+        return ladder
+
+    def shiftDecks(self, moving, delta, targets, occupied):
+        if delta[2]:
+            return
+        for i, deck in enumerate(self.decks):
+            if deck.sunk or deck.rigid:
+                continue
+            bases = {
+                occupied[add(p, DOWN)] for p in deck.cells if add(p, DOWN) in occupied
+            }
+            push = any(add(p, UP) in deck.cells for p in targets)
+            pull = (
+                deck.rung
+                and delta == D[deck.direction]
+                and self.old.pos == add(add(deck.rung, delta), DOWN)
+                and self.old.facing in D
+                and D[self.old.facing] == reverse(delta)
+            )
+            if not (push or pull or (len(bases) == 1 and bases.issubset(moving))):
+                continue
+            candidate = deck.moved(delta)
+            if any(
+                self.level.solid(p)
+                or p in self.level.surfaces
+                or any(
+                    j != i and not other.sunk and p in other.cells
+                    for j, other in enumerate(self.decks)
+                )
+                for p in candidate.cells
+            ):
+                raise Blocked("The platform is blocked")
+            self.decks[i] = candidate
+
+    def unsupportedPlatforms(self):
+        """Trace contacts upward from fixed land. A raft and its cargo
+        cannot keep each other afloat without an independent support.
+        """
+        # Each group needs just one grounded contact. A deck's walking
+        # surface supports a load at the same z. Solid parts support at z+1.
+        footing = set(self.level.surfaces)
+        footing.update(add(p, UP) for p in self.level.walls)
+        pending = {i for i, k in enumerate(self.decks) if not k.sunk}
+        loads = {i: b.cells() for i, b in enumerate(self.links) if not b.lost}
+        if self.loose and not self.loose.lost and self.loose.pinned is None:
+            loads[-1] = (self.loose.pos,)
+        while pending:
+            count = len(pending) + len(loads)
+            for i, cells in tuple(loads.items()):
+                held = i in (self.held, self.head)
+                if self.pos in footing if held else any(p in footing for p in cells):
+                    footing.update(add(p, UP) for p in cells)
+                    del loads[i]
+            for i in tuple(pending):
+                k = self.decks[i]
+                if any(p in footing for p in k.blocks + k.cells):
+                    footing.update(k.cells)
+                    footing.update(add(p, UP) for p in k.blocks)
+                    pending.remove(i)
+            if count == len(pending) + len(loads):
+                break
+        return pending
+
+    def resolvePlatforms(self):
+        """Check the final position after all pushes and support transfers."""
+        falling = self.unsupportedPlatforms()
+        if not falling:
+            return
+        for i in falling:
+            self.decks[i] = replace(self.decks[i], sunk=True)
+        # Remove an entire unsupported component before settling its loads.
+        # A grill that goes under disappears along with its parent.
+        self.continuousHeat.clear()
+        previousFork = self.loose
+        self.settle(set(), self.pos, self.tip)
+        self.settleFork()
+        if self.loose != previousFork:
+            # A loose fork may itself have been holding a stack up.
+            self.settle(set(), self.pos, self.tip)
+        if not self.supported(self.pos, self.locations()):
+            self.status = "lost"
+
+    def sinkDecks(self):
+        """Load-sensitive and buoyant pieces used in the earlier lab stages."""
+        occupied = self.locations()
+        for i, deck in enumerate(self.decks):
+            if deck.sunk or deck.rigid or deck.kind == "floating":
+                continue
+            loaded = self.pos in deck.cells or any(p in occupied for p in deck.cells)
+            braced = any(
+                add(p, DOWN) in occupied or self.level.support(p, set())
+                for p in deck.cells
+            )
+            if not braced and (loaded or deck.kind == "suspended"):
+                self.decks[i] = replace(deck, sunk=True)
+                if self.pos in deck.cells:
+                    self.status = "lost"
+                self.settle(set(), self.pos, self.tip)

@@ -1,0 +1,15 @@
+{
+  "name":"Happy Pool",
+  "order":9,
+  "sourceSeconds":152.0,
+  "terrain":[[1,0,0],[2,0,0],[3,0,0],[4,0,0],[5,0,0],[0,1,0],[1,1,0],[5,1,0],[0,2,0],[5,2,0],[0,3,0],[5,3,0],[0,4,0],[4,4,0],[5,4,0],[0,5,0],[1,5,0],[2,5,0],[3,5,0],[4,5,0]],
+  "grills":[[3,2,0],[2,3,0]],
+  "walls":[],
+  "ladders":[],
+  "player":{"pos":[0,4,0],"facing":"S"},
+  "sausages":[{"pos":[2,0,0],"axis":"X"}],
+  "goal":{"cookAll":true,"returnHome":true,"requireFacing":true},
+  "world":1,
+  "review":"reachable",
+  "uncertainty":"Loop around two isolated grates. Verify the inner edge near the entrance."
+}

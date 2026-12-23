@@ -1,0 +1,17 @@
+{
+  "name":"Beautiful Horizon",
+  "order":22,
+  "world":2,
+  "review":"reachable",
+  "sourceSeconds":489.6,
+  "uncertainty":"The east post is one row south of the north edge. The row behind it is passable. The height of the isolated western cap is inferred from its visible side.",
+  "terrain":[[-5,0,1],[-4,-1,0],[-4,0,0],[-3,-2,0],[-3,-1,0],[-3,0,0],[-3,1,0],[-2,-3,0],[-2,-2,0],[-2,-1,0],[-2,0,0],[-1,-3,0],[-1,-2,0],[-1,-1,0],[-1,0,0],[0,-3,0],[0,-2,0],[0,-1,0],[0,0,0],[1,-3,0],[1,-2,0],[1,-1,0],[1,0,0]],
+  "grills":[[2,-3,0],[2,-2,0],[2,-1,0],[2,0,0]],
+  "walls":[[-3,-2,0],[-3,1,0],[0,-2,0]],
+  "ladders":[],
+  "player":{"pos":[0,0,0],"facing":"E"},
+  "sausages":[{"pos":[-4,-1,0],"axis":"Y"},{"pos":[-3,-1,0],"axis":"Y"}],
+  "goal":{"cookAll":true,"returnHome":true,"requireFacing":true},
+  "hdFrames":[5432,5510,5685,5760,5850],
+  "hdOpening":5427
+}

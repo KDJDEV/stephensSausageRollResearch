@@ -1,0 +1,47 @@
+:root{font:15px 'Segoe UI',Arial,sans-serif;color:#183338;--cream:#fffdf5;--gold:#ffbc44;--line:#dce1da}
+*{box-sizing:border-box}body{margin:0;overflow:hidden;background:#6ac4cb}main{position:absolute;inset:68px 0 0;touch-action:none}header,nav,button,.row,#switch,#brand,#keys,#camera,#picker label,#result{display:flex;align-items:center;gap:8px}
+header{height:68px;position:relative;background:var(--cream);padding:0 24px;justify-content:space-between;box-shadow:0 2px 5px #15374118}
+#brand{font-size:23px;letter-spacing:-1px;gap:10px}
+#logo{background:var(--gold);width:37px;height:37px;border-radius:12px;display:grid;place-items:center}svg{width:19px;height:19px;display:block}#logo svg{width:26px;height:26px;transform:rotate(32deg)}
+button,input,select,kbd{font:600 14px inherit;font-family:inherit;color:inherit;background:#f0f1e9;border:none;border-radius:9px;padding:10px;cursor:pointer;font-weight:600}button{justify-content:center;transition:background .15s}button:hover,button.on{background:#d7e8df}button:disabled{opacity:.46;cursor:default}#switch{position:absolute;left:50%;transform:translateX(-50%);background:#edf0e7;border-radius:13px;padding:4px;gap:1px}#switch button{padding:8px 20px;background:none}#switch .selected{background:#1d4141;color:white;box-shadow:0 2px 4px #20382822}nav button,#camera button{background:none}nav button:hover,#camera button:hover,nav .on,#camera .on{background:#e3ece4}
+.panel{position:absolute;box-shadow:0 6px 16px #12525b22,0 1px 2px #213a3626;background:var(--cream);border-radius:18px}
+#hud,#side{left:22px;top:90px;width:242px;padding:18px;max-height:calc(100% - 180px);overflow:auto}
+#picker{border-bottom:1px solid var(--line);padding-bottom:15px;margin-bottom:14px}
+small{display:block;font-size:10.5px;letter-spacing:1.45px;font-weight:750;color:#617777;margin-bottom:6px}strong{font-size:21px;letter-spacing:-.7px;overflow-wrap:anywhere}#picker label{position:relative;justify-content:space-between}#levels{position:absolute;inset:0;width:100%;opacity:0}
+.stats{display:flex;gap:32px}.stats b{font-size:21px;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+#heat{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0 18px}#heat div{display:grid;grid-template-columns:repeat(2,18px);gap:2px}#heat span{height:7px;border-radius:3px;background:#e5e5d9}#heat .done{background:#ef922e}#heat .burn{background:#3e281e}.row>*{flex:1;min-width:0}.row button{padding:10px 6px}
+#keys,#camera{bottom:22px;padding:10px 13px;gap:6px;font-size:13px;font-weight:600;border-radius:15px}#keys{left:50%;transform:translateX(-50%);white-space:nowrap}#camera{right:22px;gap:2px;padding:8px}#keys span{margin-right:6px}#keys button,kbd{padding:4px 7px;border:1px solid #d5dad1;box-shadow:0 2px #d9ddd3;font-size:16px;border-radius:6px}
+kbd{font-size:12px;margin:0 1px 0 5px}em{height:20px;width:1px;background:var(--line);margin:0 6px}#camera button{font-size:20px;min-width:34px;padding:6px;height:34px}#camera #coords{font:700 13px monospace}#side{left:auto;right:22px;width:min(420px,44vw)}#close{position:absolute;top:14px;right:14px;width:30px;height:30px;font-size:20px}
+h2{margin:2px 0 16px;font-size:20px}p{font-size:14px;line-height:1.5}#still,#refList{width:100%;margin:6px 0;border-radius:8px}pre{font-size:12px;white-space:pre-wrap}#result,#toast{position:absolute;left:50%;transform:translateX(-50%);top:96px;padding:13px 18px;font-size:17px}#toast{top:auto;bottom:92px;border-radius:12px;color:white;background:#163539;text-align:center;font-size:14px}#again,.primary,#brushes .active{background:var(--gold)}
+#editing .row{margin:10px 0}#editing label{font-size:12px}#height,#dir{width:100%;padding:6px}#brushes{display:grid;grid-template-columns:1fr 1fr;gap:5px}#editing p{font-size:12px}#test,#back{width:100%}#title{flex:2;width:120px}#frames button{font-size:12px}
+[hidden]{display:none!important}
+@media(max-width:960px){#keys{left:14px;transform:none}#hud{width:205px;padding:12px}nav span{display:none}header{padding:0 12px}}
+@media(max-width:670px){#brand{font-size:0}nav{gap:0}nav button{padding:6px}#switch{left:42%}#switch button{padding:8px}#hud{top:78px;left:10px;width:185px;max-height:36vh}#hud:has(#editing:not([hidden])){max-height:70vh}#picker{margin-bottom:6px;padding-bottom:6px}#heat,#keys kbd,#keys em,#keys span{display:none}#keys{font-size:0;gap:3px;padding:8px}#camera{right:8px;padding:5px}#camera button{min-width:26px}#side{right:8px;width:94vw}#result{top:42%}strong{font-size:17px}.stats{margin-bottom:6px}}
+#editing>label{display:flex;align-items:center;gap:6px;margin:12px 0 0;font-size:12px}#pose{white-space:pre-line;font-size:13px;line-height:1.5;font-weight:650;background:#fff0bf;margin:0 0 12px;padding:8px 10px;border-radius:9px}#brushes button{padding:6px 2px;font-size:13px}#returnHome{width:15px;height:15px;accent-color:#1a544c}
+#marks{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}#marks button{font-size:12px;padding:7px 2px}#compare h3{margin:15px 0 6px;font-size:15px}#compare p,#reference p{font-size:13px;margin:8px 0}
+
+#version{display:inline-block;background:#edf0e7;border-radius:6px;padding:4px 6px;margin:0;color:#315552;letter-spacing:0;font-size:12px}
+#carry{border-radius:12px;background:#e4f1ea;padding:10px;margin:0 0 14px}
+#holdLabel{color:#20504a;letter-spacing:.25px;font-weight:750;font-size:13px;margin:0 0 9px}
+#carry button{padding:8px 2px;background:#24504c;color:white;font-size:13px}
+#carry button:hover{background:#336963}
+@media(max-width:670px){#version{display:none}}
+
+@media(min-width:671px){
+ #hud:has(#editing:not([hidden])){max-height:calc(100% - 108px);padding:14px}
+ #editing #hint{line-height:1.2;margin:8px 0}
+ #editing .row{margin:7px 0}
+ #editing #test{position:sticky;bottom:0}
+}
+#rise{width:55px}#timecode{font-weight:700;margin:10px 0}#playRef{width:100%;margin-top:12px}#evidence{line-height:1.55}#ladderSettings{margin:6px 0}#picker strong{overflow-wrap:anywhere}
+
+#hdTools{margin:9px 0 4px;border-top:1px solid var(--line);padding-top:10px;font-size:13px;font-weight:700}
+#hdStamp{float:right;font-weight:600;font-variant-numeric:tabular-nums}
+#hdPoints{width:100%;padding:7px;margin-top:6px;font-size:13px}
+#movie{width:100%;display:block;background:#163842;border-radius:9px;aspect-ratio:16/9;margin-bottom:6px}
+#motion .row{gap:4px;margin-bottom:7px}
+#motion .row>*{padding:5px;font-size:13px}
+#motion output{flex:1.5;font-variant-numeric:tabular-nums;text-align:right}
+#motion button{justify-content:center}
+
+#reviewTimes button{flex:1;white-space:nowrap;font-weight:600}

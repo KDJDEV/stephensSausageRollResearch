@@ -1,0 +1,15 @@
+{
+  "name":"Eastreach",
+  "order":6,
+  "sourceSeconds":98.5,
+  "terrain":[[0,0,0],[1,0,0],[2,0,0],[0,1,0],[1,1,0],[2,1,0],[0,2,0],[1,2,0],[2,2,0],[0,3,0]],
+  "grills":[[3,0,0],[3,1,0],[4,1,0],[1,3,0],[2,3,0],[1,4,0],[2,4,0]],
+  "walls":[],
+  "ladders":[],
+  "player":{"pos":[1,2,0],"facing":"W"},
+  "sausages":[{"pos":[0,0,0],"axis":"Y"},{"pos":[1,1,0],"axis":"X"}],
+  "goal":{"cookAll":true,"returnHome":true,"requireFacing":true},
+  "world":1,
+  "review":"reachable",
+  "uncertainty":"Two irregular hot clusters. Confirm the isolated outer ends."
+}

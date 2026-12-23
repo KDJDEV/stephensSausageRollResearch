@@ -1,0 +1,15 @@
+{
+  "name":"Little Fire",
+  "order":5,
+  "sourceSeconds":80.0,
+  "terrain":[[0,0,0],[1,0,0],[2,0,0],[3,0,0],[0,1,0],[1,1,0],[3,1,0],[0,2,0],[2,2,0],[3,2,0],[0,3,0],[1,3,0],[2,3,0],[3,3,0]],
+  "grills":[[2,1,0],[1,2,0]],
+  "walls":[],
+  "ladders":[],
+  "player":{"pos":[1,3,0],"facing":"E"},
+  "sausages":[{"pos":[0,1,0],"axis":"X"},{"pos":[3,1,0],"axis":"Y"}],
+  "goal":{"cookAll":true,"returnHome":true,"requireFacing":true},
+  "world":1,
+  "review":"reachable",
+  "uncertainty":"Diagonal hot cells. Check the right link\u2019s starting row."
+}

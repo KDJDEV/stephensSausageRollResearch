@@ -1,0 +1,15 @@
+{
+  "name":"Merchant's Elegy",
+  "order":12,
+  "sourceSeconds":199.5,
+  "terrain":[[0,0,0],[1,0,0],[2,0,0],[3,0,0],[4,0,0],[0,1,0],[2,1,0],[3,1,0],[0,2,0],[2,2,0],[3,2,0],[0,3,0],[1,3,0],[2,3,0],[3,3,0],[4,3,0]],
+  "grills":[[1,1,0],[4,1,0],[1,2,0],[4,2,0]],
+  "walls":[],
+  "ladders":[],
+  "player":{"pos":[0,2,0],"facing":"N"},
+  "sausages":[{"pos":[2,1,0],"axis":"Y"},{"pos":[3,1,0],"axis":"Y"}],
+  "goal":{"cookAll":true,"returnHome":true,"requireFacing":true},
+  "world":1,
+  "review":"reachable",
+  "uncertainty":"Parallel links and two heated columns."
+}

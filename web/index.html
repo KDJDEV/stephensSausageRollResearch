@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grill Lab v0.22 · Puzzle simulator</title><link rel="stylesheet" href="/web/style.css"></head>
+<body>
+<main id="view"></main>
+<header>
+<b id="brand"><span id="logo"><i data-icon="fork"></i></span>Grill Lab <small id="version">v0.22</small></b>
+<div id="switch"><button id="play" class="selected"><i data-icon="play"></i>Play</button><button id="edit"><i data-icon="edit"></i>Edit</button></div>
+<nav><button id="ref" title="Reference frames"><i data-icon="film"></i><span>Footage</span></button><button id="debug" title="Inspect state"><i data-icon="code"></i><span>State</span></button><button id="help" title="Help"><i data-icon="help"></i></button></nav>
+</header>
+<section id="hud" class="panel">
+<div id="picker"><small id="tag">PUZZLE</small><label><strong id="name">Loading…</strong><i data-icon="chevron"></i><select id="levels" aria-label="Select a puzzle"></select></label></div>
+<div id="playing">
+<button id="stopRun" hidden>Stop replay</button>
+<div id="pose" hidden></div>
+<div id="carry" hidden><small id="holdLabel">Skewered</small>
+<div class="row"><button id="stepA"></button><button id="stepB"></button></div></div>
+<div class="stats"><div><small>MOVES</small><b id="moves">0</b></div><div><small>COOKED</small><b id="cooked">0 / 8</b></div></div>
+<div id="heat"></div>
+<div class="row"><button id="undo" title="Undo (Z)"><i data-icon="undo"></i>Undo</button><button id="restart" title="Restart (R)"><i data-icon="restart"></i>Restart</button></div>
+</div>
+<div id="editing" hidden>
+<div class="row"><input id="title" aria-label="Level name"><button id="new">New</button></div>
+<small>BRUSH</small><div id="brushes"></div>
+<div class="row"><label>Height <input id="height" type="number" value="0" min="0" max="32"></label><label>Facing <select id="dir"><option>E</option><option>S</option><option>W</option><option>N</option></select></label></div>
+<label id="ladderSettings" hidden>Ladder rise <input id="rise" type="number" min="1" max="32" value="1"></label><label><input id="returnHome" type="checkbox"> Return to dock to finish</label><p id="hint"></p>
+<button id="back">Undo edit</button>
+<div class="row"><button id="import">Import</button><button id="export">Export JSON</button></div>
+<input type="file" id="file" accept=".json" hidden>
+<button id="test" class="primary"><i data-icon="play"></i>Playtest</button>
+</div>
+</section>
+<section id="side" class="panel" hidden><button id="close" title="Close">×</button>
+<div id="inspector" hidden><h2>Game state</h2><button id="save">Save replay</button> <button id="load">Load replay</button><input type="file" id="replay" accept=".json" hidden><pre id="state"></pre></div>
+<div id="reference" hidden><h2>Footage</h2><select id="refList"></select><p id="timecode"></p>
+<div id="motion" hidden>
+<div class="row" id="reviewTimes"><button id="openingView">Opening</button><button id="laterView">Later view</button><button id="exitView">Return</button></div>
+<video id="movie" preload="metadata" controls muted playsinline loop></video>
+<div class="row"><button id="prevFrame" title="Previous frame">−1</button><button id="nextFrame" title="Next frame">+1</button><select id="speed" aria-label="Playback speed"><option value=".25">¼×</option><option selected value=".5">½×</option><option value="1">1×</option></select><output id="stamp"></output></div>
+</div>
+<div id="hdTools" hidden><label for="hdPoints">World 2 recording</label><output id="hdStamp"></output><select id="hdPoints" aria-label="Jump to a frame in the higher-resolution recording"></select></div>
+<img id="still" alt="Frame from supplied gameplay"><div class="row" id="frames"></div><button class="primary" id="playRef">Play from start</button><p id="evidence"></p><div id="compare" hidden><h3>Replay checkpoints</h3><p>Jump to a move and compare the board with its nearest frame. Inputs are inferred. This replaces your current run.</p><button class="primary" id="watch" hidden>Watch replay</button><div id="marks"></div></div><p id="motionHint">For Worlds 2–7, Later view pauses the recording where more of the layout is visible. Return jumps to the final seconds. The video loops at the selected speed. Use −1 and +1 to step through motion. Times use the full TAS. Worlds 2 and 3 also show the time and frame number in the higher-resolution upload. Select a still to compare. Draft layouts have uncertain geometry and may be unsolvable.</p><button id="trace">New draft from title</button></div>
+<div id="manual" hidden><h2>How to play</h2><p>Cook each half on both sides. If a dock is outlined, return to it. A dock arrow means your facing also matters. The exit can be separate from the start, as in Land’s End.</p><p>Use the arrows or WASD. Directions stay fixed to the board. Up is north. Move along the fork to walk forward or backward. A sideways input swings the fork through a corner. While a sausage is skewered, sideways inputs move you and the sausage together without turning. The Skewered panel lists both sidestep keys. Click either button to step in that board direction. Regular turns resume on release.</p><p>To climb with the fork, face sideways to the ladder and press toward it. A grill can kick you back with a newly skewered sausage. Try Left from Cove checkpoint 63.</p><p>On a sausage, walk across its width to roll with it in the opposite direction. If blocked, try stepping off toward the key. Walk along its length to change halves. You can hang the fork over an edge. Walking into water or off a ledge is blocked. Ride a roller down to descend without a ladder. A backward fall of two or more levels leaves your fork behind.</p><p>Stand behind the handle facing the same direction as the fork to pick it up automatically. To push it instead, walk backward into the handle or approach the prongs head-on.</p><p>Undo with Z or controller Y. Restart with R. <span id="labsHint">Try the labs at the bottom of the level list to explore elevated interactions.</span></p><p>Each group of squares tracks one sausage. The top pair shows the exposed side. Orange means cooked, black means burned.</p><p>Drag to orbit, right-drag or Shift-drag to pan, scroll to zoom. Home resets the camera. G toggles grid lines, C toggles coordinates.</p><p>Open Edit to change a layout. Set the brush height before placing a tile. Export to keep changes before switching levels or closing this page.</p><p id="replayInfo"></p></div>
+</section>
+<section id="result" class="panel" hidden><b id="message"></b><button id="again"></button></section>
+<div id="toast" role="status" hidden></div>
+<footer><div class="panel" id="keys"><span>Move</span><button data-d="W">←</button><button data-d="N">↑</button><button data-d="S">↓</button><button data-d="E">→</button><em></em><kbd>Z</kbd> Undo <kbd>R</kbd> Restart</div></footer>
+<div class="panel" id="camera"><button id="grid" title="Grid (G)"><i data-icon="grid"></i></button><button id="coords" title="Coordinates (C)">xyz</button><em></em><button id="minus" title="Zoom out">−</button><button id="plus" title="Zoom in">+</button><button id="home" title="Reset camera (Home)"><i data-icon="home"></i></button></div>
+<script type="module" src="/web/app.js"></script></body></html>

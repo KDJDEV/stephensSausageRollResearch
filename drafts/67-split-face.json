@@ -1,0 +1,17 @@
+{
+  "name":"Split Face",
+  "order":67,
+  "world":6,
+  "draft":true,
+  "review":"draft",
+  "sourceSeconds":2234.25,
+  "uncertainty":"2234\u20132241 s reveal a third north\u2013south roller underneath the two-tone structure. The staggered central stepping stones become visible at 2246\u20132252 s. The overhead arm and gaps under it are uncertain.",
+  "terrain":[[-8,0,0],[-8,1,0],[-7,0,0],[-7,1,0],[-5,-1,0],[-4,-1,0],[-4,1,0],[-3,-1,0],[-3,0,0],[-2,-1,0],[-2,1,0],[-1,-3,0],[-1,-2,0],[-1,-1,0],[-1,0,0],[-1,1,0],[-1,2,0],[0,-3,0],[0,-2,0],[0,-1,0],[0,0,0],[0,1,0],[0,2,0],[1,-3,0],[1,-2,0],[1,-1,0],[1,0,0],[1,1,0],[1,2,0],[2,-3,0],[2,-2,0],[2,-1,0],[2,0,0],[2,2,0]],
+  "grills":[[-6,0,0],[-6,1,0],[-5,0,0],[-5,1,0],[-4,-3,0],[-4,-2,0],[-4,2,0],[-4,3,0],[-3,-3,0],[-3,-2,0],[-3,2,0],[-3,3,0]],
+  "walls":[],
+  "ladders":[],
+  "player":{"pos":[0,0,0],"facing":"S"},
+  "sausages":[{"pos":[-8,-1,0],"axis":"Y"},{"pos":[1,0,0],"axis":"X"},{"pos":[3,-3,0],"axis":"Y"}],
+  "goal":{"cookAll":true,"returnHome":true,"requireFacing":true},
+  "platforms":[{"kind":"floating","rigid":true,"cells":[[2,0,2],[3,-2,0],[3,-2,2],[3,-1,0],[3,0,0],[3,0,2],[4,-2,0],[4,-2,2],[4,-1,2],[4,0,0],[4,0,2],[5,-2,0],[5,-2,2],[5,-1,0],[5,0,0]],"blocks":[[2,0,1],[3,-2,1],[3,0,1],[4,-2,1],[4,-1,0],[4,-1,1],[4,0,1],[5,-2,1]],"hot":[]}]
+}
