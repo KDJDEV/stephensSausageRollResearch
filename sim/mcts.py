@@ -44,24 +44,32 @@ class Heuristic:
 
     def __init__(self, level):
         self.level = level
-        self.grills = tuple(level.grills)
+        self.grills = frozenset(level.grills)
         self.near = {}
 
-    def grillDistance(self, p):
-        key = p[:2]
+    def grillDistance(self, p, grills):
+        key = p[:2], grills
         if key not in self.near:
-            self.near[key] = min(manhattan(p, g) for g in self.grills)
+            self.near[key] = min(
+                (manhattan(p, g) for g in grills), default=math.inf
+            )
         return self.near[key]
 
     def __call__(self, s):
         cooked, gap, approach, todo = 0, 0.0, 99, 0
+        grills = self.grills | frozenset(
+            p for platform in s.platforms if not platform.sunk for p in platform.hot
+        )
         for b in s.sausages:
             done = sum(b.heat)
             cooked += done
             if done < 4:
                 todo += 1
                 a, c = b.cells()
-                gap += math.exp(-(self.grillDistance(a) + self.grillDistance(c)) / 8)
+                gap += math.exp(
+                    -(self.grillDistance(a, grills) + self.grillDistance(c, grills))
+                    / 8
+                )
                 approach = min(approach, manhattan(s.pos, a), manhattan(s.pos, c))
         if not todo:
             home = manhattan(s.pos, self.level.dockPos)
