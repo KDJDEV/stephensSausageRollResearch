@@ -85,6 +85,27 @@ def testLaterReveals(n, count):
     assert len(board(n).home.sausages) == count
 
 
+def testToadsFollyPostSupports():
+    level = board(42)
+    assert level.home.facing == "N"
+    for link, height in zip(level.home.sausages[1:], (1, 2), strict=True):
+        x, y, z = link.pos
+        assert z == height
+        assert (x + 1, y, z - 1) in level.walls
+        assert not level.solid((x, y, z - 1))
+
+
+def testSkeletonGrillAfterSmokeClears():
+    assert board(49).grills == {(3, 3, 0), (3, 4, 0), (2, 5, 0)}
+
+
+def testBabyRockRidge():
+    level = board(58)
+    assert level.ladders[(2, 0, 0), D["E"]] == (3, 0, 2)
+    assert level.ladders[(3, 0, 2), D["E"]] == (4, 0, 3)
+    assert level.home.pos == (6, 5, 0)
+
+
 def testDrumlinStagger():
     links = board(55).home.sausages
     assert all(s.axis == "Y" for s in links)

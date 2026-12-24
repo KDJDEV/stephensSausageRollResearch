@@ -420,16 +420,22 @@ class Level:
                 not link.lost
                 and i not in (s.skewered, s.head)
                 and not any(
-                    self.support(p, taken) or p in deckCells for p in link.cells()
+                    self.support(p, taken, s.fork) or p in deckCells
+                    for p in link.cells()
                 )
             ):
                 raise ValueError("Unsupported sausage")
 
-    def support(self, p, taken):
+    def support(self, p, taken, fork=None):
         below = add(p, (0, 0, -1))
-        return p in self.surfaces or below in taken or below in self.walls
+        return (
+            p in self.surfaces
+            or below in taken
+            or below in self.walls
+            or below == fork
+        )
 
-    def step(self, s, action, *, feedback=None):
+    def step(self, s, action, *, feedback=None, trace=None):
         """Resolve an input atomically. Optionally record a blocked move for the UI."""
         if action not in D:
             raise ValueError("Action must be N, E, S or W")
@@ -438,6 +444,14 @@ class Level:
         from sim.physics import Motion
 
         s = self.autoEquip(s)
+
+        def run(rider):
+            motion = Motion(self, s)
+            result = motion.run(action, rider)
+            if trace is not None and motion.recoilState is not None:
+                trace.append(motion.recoilState)
+            return result
+
         direction = D[action]
         facing = D[s.facing]
         walk = (
@@ -448,12 +462,12 @@ class Level:
         riding = s.riding if walk and (s.pos, direction) not in self.ladders else None
         if riding is not None and s.sausages[riding].transverse(direction):
             try:
-                return Motion(self, s).run(action, riding)
+                return run(riding)
             except Blocked as obstruction:
                 # Retry the dismount from the pre-roll state. No speculative
                 # pushes, fork drops or cooking escape a rejected roll.
                 try:
-                    return Motion(self, s).run(action, None)
+                    return run(None)
                 except Blocked:
                     if feedback is not None:
                         feedback.append(
@@ -461,7 +475,7 @@ class Level:
                         )
                     return s
         try:
-            return Motion(self, s).run(action, None)
+            return run(None)
         except Blocked as exc:
             if feedback is not None:
                 feedback.append(str(exc) or "Move blocked")

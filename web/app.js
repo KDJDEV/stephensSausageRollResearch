@@ -16,7 +16,7 @@ async function engine(data){
  return result
 }
 const {levels,refs,replays}=window.catalogue||await (await fetch('/catalogue')).json()
-let level,state,history=[],actions=[],edits=[],editing=false,busy=false,brush='Ground',index=0,custom=false,queue=[],timer
+let level,initialLevel,state,history=[],actions=[],edits=[],editing=false,busy=false,brush='Ground',index=0,custom=false,queue=[],timer
 const clone=structuredClone
 const compass={W:'West',E:'East',N:'North',S:'South'}, arrows={W:'←',E:'→',N:'↑',S:'↓'}
 function showCarry(){
@@ -54,7 +54,7 @@ $('labsHint').hidden=!labCount
 if(!refs.some(r=>r.clipSeconds!=null))$('motionHint').textContent='This compact build uses stills. Select a timestamp to compare. The full edition includes video.'
 const reviews=replays.filter(r=>!r.partial).map(r=>r.order).sort((a,b)=>a-b)
 $('replayInfo').textContent=reviews.length?'Full replay comparisons are available for puzzles '+reviews.join(', ')+'. Other boards have partial or unverified runs. Drafts may be unsolvable. Elevated interactions are experimental.':'These opening layouts have no verified wins. Cold Jag also has a separate mid-puzzle excerpt.'
-function refresh(smooth=false,move=null){
+function refresh(smooth=false,move=null,render=true){
  $('toast').hidden=true;showCarry()
  let pose=[]
  const sunk=state.platforms?.filter(deck=>deck.sunk).length
@@ -65,7 +65,7 @@ function refresh(smooth=false,move=null){
  if(state.head!=null)pose.push('Carrying sausage '+(state.head+1)+' overhead')
  if(level.goal?.returnHome===false)pose.push('Finish by cooking all sides')
  $('pose').hidden=!pose.length;$('pose').textContent=pose.join('\n')
- const duration=scene.show(state,smooth,move)
+ const duration=render?scene.show(state,smooth,move):0
  $('moves').textContent=history.length
  $('undo').disabled=!history.length
  let heat=state.sausages.flatMap(b=>b.heat)
@@ -100,7 +100,7 @@ async function start(reset=true){
 }
 async function load(i){
  if(busy){$('levels').value=custom?'':index;return}
- index=+i;custom=false;level=clone(levels[index]);edits=[]
+ index=+i;custom=false;level=clone(levels[index]);initialLevel=clone(level);edits=[]
  $('refList').value=Math.max(0,refs.findIndex(r=>r.order===level.order));frame(0)
  await start()
 }
@@ -133,11 +133,22 @@ async function move(action,automatic=false){
  if(busy){if(queue.length<8)queue.push(action);return}
  busy=true
  try{
-  let {state:next,reason}=await engine({level,state,action,explain:true})
-  if(JSON.stringify(next)!==JSON.stringify(state)){
+  let {state:next,reason,recoil=[]}=await engine({level,state,action,explain:true})
+  if(JSON.stringify(next)!==JSON.stringify(state)||recoil.length){
    history.push(state);actions.push(action);state=next
-   const duration=refresh(true,action)
-   await new Promise(r=>setTimeout(r,duration+5))
+   if(recoil.length){
+    const reverse={N:'S',E:'W',S:'N',W:'E'}[action]
+    for(const transient of recoil){
+     let duration=scene.show(transient,true,action)
+     await new Promise(r=>setTimeout(r,duration+5))
+     duration=scene.show(next,true,reverse)
+     await new Promise(r=>setTimeout(r,duration+5))
+    }
+    refresh(false,null,false)
+   }else{
+    const duration=refresh(true,action)
+    await new Promise(r=>setTimeout(r,duration+5))
+   }
   }else toast(reason||'Blocked')
  }catch(e){toast(e.message)}finally{busy=false}
  if(queue.length)move(queue.shift())
@@ -168,13 +179,14 @@ $('back').onclick=()=>{if(edits.length){level=edits.pop();drawEdit()}}
 function draft(name='Untitled',order=0){
  if(busy)return
  level={name,order,terrain:[[0,0,0],[1,0,0]],grills:[],ladders:[],walls:[],player:{pos:[0,0,0],facing:'E'},sausages:[],goal:{cookAll:true,returnHome:true}}
+ initialLevel=clone(level)
  custom=true;edits=[];mode(true);drawEdit(true)
 }
 $('new').onclick=()=>draft()
 $('trace').onclick=()=>{let l=refs[+$('refList').value];draft(l.name,l.order)}
 const tips={Ground:'Replace a column with grass at this height.',Grill:'Place a grill. E/W lays the bars across X, N/S along Y.',Wall:'Place a solid block at this height.',Rail:'Block this whole tile with a rail. E/W runs along X, N/S along Y.',Fence:'Block the edge in the selected direction. Both tiles stay usable.',Ladder:'Face the landing. Set the base at floor height or one tile above it for a hanging ladder.',Sausage:'Anchor the west or north end. E/W runs along X, N/S along Y.',Player:'Place the player facing the selected direction.',Dock:'Place a separate finish tile. Set Facing for the exit arrow. Remove it to finish at the start.',Fork:'Place a detached fork pointing in the selected direction.',Head:'Click to place a sausage above the player, along the selected axis.',Float:'Add a floating platform at this height.',Fragile:'Add a platform that sinks under weight unless braced.',Braced:'Add a suspended platform that needs support.',Remove:'Remove an object at this height. Click either half or a platform cell.',Water:'Clear the entire terrain column.'}
 for(let key in tips){
- let b=document.createElement('button');b.textContent=key;b.onclick=()=>{brush=key;$('ladderSettings').hidden=key!=='Ladder';for(let e of $('brushes').children)e.classList.toggle('active',e===b);$('hint').textContent=tips[key]}
+ let b=document.createElement('button');b.textContent=key;b.onclick=()=>{brush=key;$('ladderSettings').hidden=key!=='Ladder';for(let e of $('brushes').children)e.classList.toggle('active',e===b);$('hint').textContent=tips[key];controls()}
  $('brushes').append(b)
 }
 $('brushes').firstChild.click()
@@ -219,6 +231,7 @@ function paint(p){
   if(!level.fences.some(o=>!other(o.pos)&&o.dir===dir))level.fences.push({pos:p,dir})
  }
  else{
+  for(let key of ['terrain','grills','planks','crossBars','flowers'])if(level[key])level[key]=level[key].filter(other)
   if(level.goal?.dock&&!other(level.goal.dock.pos))delete level.goal.dock
   if(level.railWalls)level.railWalls=level.railWalls.filter(o=>other(o.pos))
   if(level.shelfWalls)level.shelfWalls=level.shelfWalls.filter(other)
@@ -235,7 +248,7 @@ function paint(p){
  drawEdit()
 }
 function controls(){
- scene.controls({paint,hover:p=>$('hint').textContent=p.join(', ')+' · '+tips[brush],z:Math.max(0,Math.min(32,Math.round(+$('height').value||0))),grid:$('grid').classList.contains('on'),coords:$('coords').classList.contains('on')})
+ scene.controls({paint,hover:p=>$('hint').textContent=p.join(', ')+' · '+tips[brush],z:Math.max(0,Math.min(32,Math.round(+$('height').value||0))),grid:$('grid').classList.contains('on'),coords:$('coords').classList.contains('on'),pickObjects:brush==='Remove'})
 }
 $('height').oninput=controls
 for(let k of ['grid','coords'])$(k).onclick=()=>{$(k).classList.toggle('on');controls()}
@@ -390,11 +403,12 @@ function frame(j){
  l.frames.forEach((t,i)=>{let b=document.createElement('button');b.textContent=t+'s';b.classList.toggle('on',j===i);b.onclick=()=>frame(i);$('frames').append(b)})
 }
 $('refList').onchange=()=>{frame(0);$('refList').blur()}
-function download(data,suffix){
+function download(data,suffix,filename=level.name){
  let url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}))
- let a=document.createElement('a');a.href=url;a.download=level.name+suffix+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000)
+ let a=document.createElement('a');a.href=url;a.download=filename+suffix+'.json';a.style.display='none';document.body.append(a);a.click();setTimeout(()=>{a.remove();URL.revokeObjectURL(url)},5000)
 }
 $('export').onclick=()=>download(level,'')
+$('exportInitial').onclick=()=>download(initialLevel,'-initial',initialLevel.name)
 $('save').onclick=()=>download({level,actions:actions.join('')},'-replay')
 $('import').onclick=()=>$('file').click()
 $('load').onclick=()=>$('replay').click()
@@ -414,7 +428,7 @@ for(let id of ['file','replay'])$(id).onchange=async e=>{
    let n=await engine({level:l,state:s,action})
    if(JSON.stringify(s)!==JSON.stringify(n)){h.push(s);a.push(action)}s=n
   }
-  level=l;custom=true;edits=[];mode(id==='file')
+  level=l;initialLevel=clone(l);custom=true;edits=[];mode(id==='file')
   if(editing)drawEdit(true)
   else{title();history=h;actions=a;state=s;scene.layout(level,false);refresh()}
  }catch(err){toast('Import failed · '+err.message)}finally{busy=false}

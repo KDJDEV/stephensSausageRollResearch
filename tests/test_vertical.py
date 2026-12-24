@@ -177,6 +177,187 @@ def testHeadPivotAndWalkUnder():
     assert g.undo().sausages == before.sausages
 
 
+@pytest.mark.parametrize("head", [None, 0])
+def testSweepUnderSharedLoad(head):
+    level = arena((3, 3, 0, "S"), [(3, 3, 1, "X"), (4, 3, 0, "Y")], head=head)
+    turned = level.step(level.home, "E")
+    level.validate(turned)
+    assert turned.facing == "E" and turned.head == 0
+    assert turned.sausages[0] == level.home.sausages[0]
+    assert turned.sausages[1] == replace(level.home.sausages[1], pos=(5, 3, 0), down=1)
+
+
+@pytest.mark.parametrize(
+    "direction, expected",
+    [("E", Link((-2, 0, 3), "Y", 1)), ("W", Link((-4, 1, 3), "Y", 1))],
+)
+def testTurnRotatesForkSupportedSausage(direction, expected):
+    level = Level.load(levelsDir.parent / "drafts/42-toads-folly.json")
+    state = replace(
+        level.home,
+        pos=(-3, 1, 2),
+        facing="S",
+        sausages=(
+            Link((-3, 2, 3), "X", 1),
+            level.home.sausages[1],
+            level.home.sausages[2],
+        ),
+    )
+    level.validate(state)
+    turned = level.step(state, direction)
+    level.validate(turned)
+    assert turned.sausages[0] == expected
+
+
+@pytest.mark.parametrize("rise, height", [(1, 1), (3, 3), (3, 2)])
+def testClimbLiftsOverhang(rise, height):
+    level = arena(
+        (3, 3, 0, "E"), [(3, 3, height, "Y")],
+        heights={(3, 2): rise, (3, 4): height},
+        ladders=[dict(pos=(3, 3, 0), dir="N", rise=rise)],
+    )
+    game = Game(level)
+    top = game.step("N")
+    level.validate(top)
+    assert top.pos == (3, 2, rise) and top.head == 0
+    assert top.sausages[0] == replace(level.home.sausages[0], pos=(3, 2, rise + 1))
+    assert game.undo() == level.home
+
+
+def testClimbLiftsSausageSpanningLandingAndShaft():
+    level = arena(
+        (3, 3, 0, "E"), [(3, 2, 1, "Y")],
+        heights={(3, 2): 1},
+        ladders=[dict(pos=(3, 3, 0), dir="N")],
+    )
+    top = level.step(level.home, "N")
+    level.validate(top)
+    assert top.head == 0 and top.sausages[0].pos == (3, 1, 2)
+
+
+def testClimbPicksUpSausageOnLanding():
+    level = arena(
+        (3, 3, 0, "E"), [(2, 2, 1, "X")],
+        heights={(2, 2): 1, (3, 2): 1},
+        ladders=[dict(pos=(3, 3, 0), dir="N")],
+    )
+    top = level.step(level.home, "N")
+    level.validate(top)
+    assert top.pos == (3, 2, 1) and top.head == 0
+    assert top.sausages[0].pos == (2, 2, 2)
+
+
+def testSausageOnForkEdgeFollowsPlayer():
+    level = arena(
+        (3, 3, 1, "E"), [(4, 3, 2, "X")],
+        heights={(3, 3): 1, (4, 3): 1},
+    )
+    moved = level.step(level.home, "E")
+    level.validate(moved)
+    assert moved.pos == (4, 3, 1)
+    assert moved.sausages[0].pos == (5, 3, 2)
+
+
+def testClimbPicksUpSausageOnForkLanding():
+    level = arena(
+        (3, 3, 0, "E"), [(4, 2, 1, "X")],
+        heights={(3, 2): 1, (4, 2): 1},
+        ladders=[dict(pos=(3, 3, 0), dir="N")],
+    )
+    top = level.step(level.home, "N")
+    level.validate(top)
+    assert top.pos == (3, 2, 1) and top.head is None
+    assert top.sausages[0].pos == (4, 2, 2)
+
+
+def testClimbPreservesForkContactHalfWhenSausageSpansLanding():
+    level = arena(
+        (3, 3, 0, "E"), [(3, 2, 1, "X")],
+        heights={(3, 2): 1, (4, 2): 1},
+        ladders=[dict(pos=(3, 3, 0), dir="N")],
+    )
+    top = level.step(level.home, "N")
+    level.validate(top)
+    sausage = top.sausages[0]
+    assert top.head is None
+    assert sausage.cells()[1] == (4, 2, 2)
+    assert top.fork == (4, 2, 1)
+
+
+def testClimbCarriesForkLoadWithOtherHalfSupported():
+    # The fork-contact half is suspended while the far half rests on terrain.
+    level = arena(
+        (3, 3, 0, "E"), [(4, 3, 1, "X")],
+        heights={(3, 2): 1},
+        ladders=[dict(pos=(3, 3, 0), dir="N")],
+    )
+    top = level.step(level.home, "N")
+    level.validate(top)
+    assert top.pos == (3, 2, 1)
+    assert top.sausages[0].pos == (4, 2, 2)
+
+
+@pytest.mark.parametrize(
+    "wall, heights, sausage",
+    [
+        ((3, 4, 2), {(3, 2): 2, (3, 4): 1}, (3, 4, 1)),
+        ((3, 2, 3), {(3, 2): 2, (3, 4): 1, (4, 4): 3}, (4, 3, 3)),
+    ],
+)
+def testBlockedLadderPickupPushesSausageAside(wall, heights, sausage):
+    level = arena(
+        (3, 3, 0, "E"), [(3, 3, 1, "Y")],
+        heights=heights, walls=[wall],
+        ladders=[dict(pos=(3, 3, 0), dir="N", rise=2)],
+    )
+    top = level.step(level.home, "N")
+    level.validate(top)
+    assert top.pos == (3, 2, 2) and top.head is None
+    assert top.sausages[0].pos == sausage
+
+
+def testBlockedLadderPickupStillNeedsAnEscapeSquare():
+    level = arena(
+        (3, 3, 0, "E"), [(3, 3, 1, "Y")],
+        heights={(3, 2): 2, (3, 4): 1},
+        walls=[(3, 4, 2), (3, 5, 1), (4, 3, 1), (2, 3, 1)],
+        ladders=[dict(pos=(3, 3, 0), dir="N", rise=2)],
+    )
+    assert level.step(level.home, "N") == level.home
+
+
+def testBlockedLadderPickupCanRouteLoadAroundAnObstruction():
+    level = arena(
+        (3, 3, 0, "E"), [(3, 3, 1, "Y")],
+        heights={(3, 2): 2, (3, 4): 1, (4, 4): 1},
+        walls=[(3, 4, 2), (3, 5, 1), (2, 3, 1), (3, 1, 1), (5, 3, 1)],
+        ladders=[dict(pos=(3, 3, 0), dir="N", rise=2)],
+    )
+    top = level.step(level.home, "N")
+    level.validate(top)
+    assert top.pos == (3, 2, 2) and top.head is None
+    assert top.sausages[0].pos == (4, 4, 1)
+
+
+def testToadsFollyClimbShiftsOverhangAtItsSupportedHeight():
+    level = Level.load(levelsDir.parent / "drafts/42-toads-folly.json")
+    state = replace(
+        level.home,
+        pos=(-2, 0, 0),
+        facing="S",
+        sausages=(
+            Link((-3, 0, 2), "X", 1),
+            Link((2, 3, 1), "X"),
+            Link((2, -3, 2), "X"),
+        ),
+    )
+    level.validate(state)
+    top = level.step(state, "W")
+    level.validate(top)
+    assert top.pos == (-3, 0, 2) and top.head is None
+    assert top.sausages[0].pos == (-3, -1, 2)
+
+
 def testLadderOntoSausage():
     g = Game(
         arena((3, 3, 0, "W"), [(3, 1, 0, "Y")], ladders=[dict(pos=[3, 3, 0], dir="N")])

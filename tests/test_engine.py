@@ -244,7 +244,7 @@ def testHotTileRecoil():
 
 def testWretchSidestepsAndUndo():
     game = Game(Level.load(levelsDir.parent / "drafts/41-wretchs-retreat.json"))
-    held = game.replay("SNWWW")[-1]
+    held = game.replay("WSWESNWWW")[-1]
     assert held.skewered == 1 and held.pos == (5, 3, 0)
     for action, y in [("S", 4), ("N", 2)]:
         moved = game.step(action)
@@ -277,6 +277,38 @@ def testGrillRecoilPinsDirectlyAndRestores(axis):
     g.level.validate(t)
     assert len(g.history) == 1 and g.undo() == g.level.home
     assert g.replay("E")[-1] == t
+
+
+def testSkeweredSausageCanCompleteBurnerRecoil():
+    g = Game(board((2, 0, 0, "X"), grills=[(1, 0, 0)], walls=[(4, 0, 0)]))
+    held = g.step("E")
+    assert held.skewered == 0
+
+    recoiled = g.step("E")
+
+    assert recoiled.pos == held.pos and recoiled.skewered == held.skewered
+    assert recoiled.status == "burned"
+    assert recoiled.sausages[0] == replace(held.sausages[0], heat=(2, 0, 0, 0))
+
+
+def testGrillRecoilExposesTransientOverheadLoad():
+    level = board((4, 2, 0, "X"), grills=[(1, 0, 0)])
+    state = replace(level.home, sausages=(Link((0, 0, 1), "X"),), head=0)
+    level.validate(state)
+
+    result = json.loads(
+        dispatch(
+            json.dumps(
+                dict(level=level.data, state=state.toDict(), action="E", explain=True)
+            )
+        )
+    )
+
+    assert State.read(result["state"]) == state
+    assert result["reason"] is None
+    transient = State.read(result["recoil"][0])
+    assert transient.pos == (1, 0, 0)
+    assert transient.sausages[0].pos != state.sausages[0].pos
 
 
 def testGrillPickupCanBurnOnRetraction():

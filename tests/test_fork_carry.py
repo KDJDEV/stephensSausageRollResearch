@@ -66,6 +66,44 @@ def testForkMustBeUnderTheLoad():
     assert result.sausages[1].pos == (8,11,0)
 
 
+def testBlockedForkLoadDropsWhilePlayerStepsAway():
+    terrain = [
+        (x, y, 0)
+        for x in range(7)
+        for y in range(5)
+        if (x, y) not in {(4, 0), (5, 0)}
+    ]
+    level = Level(
+        dict(
+            name="Head carry",
+            terrain=terrain,
+            grills=[(4, 0, 0), (5, 0, 0)],
+            walls=[(4, 2, 1)],
+            ladders=[],
+            player=dict(pos=(2, 2, 0), facing="E"),
+            sausages=[dict(pos=(2, 2, 1), axis="X")],
+            goal=dict(cookAll=True, returnHome=False),
+            head=0,
+        )
+    )
+    state = replace(
+        level.home,
+        pos=(4, 2, 0),
+        facing="W",
+        sausages=(Link((2, 2, 1), "X"),),
+        head=None,
+    )
+    level.validate(state)
+    feedback = []
+
+    result = level.step(state, "E", feedback=feedback)
+
+    assert not feedback
+    assert result.pos == (5, 2, 0)
+    assert result.head is None and result.sausages[0].pos == (2, 2, 0)
+    level.validate(result)
+
+
 def testCarriedLinksKeepTheirFace():
     level = Level.load(levelsDir.parent / "docs/fork-carry.json")
     for field, pos in [("head",(10,11,1)),("skewered",(9,11,0))]:

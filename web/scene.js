@@ -3,6 +3,7 @@ import {RoundedBoxGeometry} from './rounded.js'
 
 const vector=(x,y,z)=>new T.Vector3(x,z,y), origin=new T.Vector3(), tau=2*Math.PI
 const dirs={N:[0,-1],E:[1,0],S:[0,1],W:[-1,0]}
+const opposite={N:'S',E:'W',S:'N',W:'E'},stepMs=150,pickupContact=.6
 const yaw=d=>-Math.atan2(dirs[d][1],dirs[d][0])
 const angle=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a))
 const scene=new T.Scene(), camera=new T.OrthographicCamera(-6,6,5,-5,.1,300)
@@ -56,6 +57,7 @@ const colors={
 function tile([x,y,z],grill){
  const palette=colors[level.world]||colors[1]
  let g=group(board,x,z,y)
+ g.userData.editorCell=[x,y]
  const here=p=>p[0]===x&&p[1]===y&&p[2]===z
  if(!grill&&level.planks?.some(here)){
   box(g,0x76463b,0,-.42,0,.41,.73,.41,.055)
@@ -336,6 +338,53 @@ function motionPhase(progress){
  const down=length>slide?Math.max(0,(elapsed-slide)/(length-slide))**2:across
  return reverse?[1-across,1-down]:[across,down]
 }
+function ladderMove(from,to,key){
+ const same=(a,b)=>a.every((v,i)=>v===b[i])
+ // Any upward player displacement is a ladder ascent; trust the actual state delta.
+ if(to[2]>from[2])return {rise:to[2]-from[2],ascending:true}
+ const match=(low,high,upKey)=>{
+  if(same(from,low)&&same(to,high)&&(!key||key===upKey))
+   return {rise:high[2]-low[2],ascending:true}
+  if(same(from,high)&&same(to,low)&&(!key||key===opposite[upKey]))
+   return {rise:high[2]-low[2],ascending:false}
+ }
+ for(const rung of level.ladders||[]){
+  const [dx,dy]=dirs[rung.dir],low=rung.pos
+  const high=[low[0]+dx,low[1]+dy,low[2]+(rung.rise||1)]
+  const result=match(low,high,rung.dir)
+  if(result)return result
+ }
+ for(const deck of level.platforms||[]){
+  if(!deck.rung||!deck.direction)continue
+  const [dx,dy]=dirs[deck.direction],high=deck.rung
+  const low=[high[0]+dx,high[1]+dy,high[2]-1]
+  const result=match(low,high,opposite[deck.direction])
+  if(result)return result
+ }
+}
+function ladderPoint(from,to,climb,progress){
+ const elapsed=Math.max(0,Math.min(anim.length,progress*anim.length))
+ const ease=t=>t*t*(3-2*t)
+ const blocks=climb.rise
+ if(climb.ascending){
+  const vertical=blocks*stepMs
+  if(elapsed<=vertical){
+   const whole=Math.min(blocks,Math.floor(elapsed/stepMs))
+   const fraction=elapsed>=vertical?0:(elapsed%stepMs)/stepMs
+   return [from[0],from[1],from[2]+Math.min(blocks,whole+ease(fraction))]
+  }
+  const side=ease((elapsed-vertical)/stepMs)
+  return [from[0]+(to[0]-from[0])*side,from[1]+(to[1]-from[1])*side,to[2]]
+ }
+ if(elapsed<=stepMs){
+  const side=ease(elapsed/stepMs)
+  return [from[0]+(to[0]-from[0])*side,from[1]+(to[1]-from[1])*side,from[2]]
+ }
+ const vertical=elapsed-stepMs
+ const whole=Math.min(blocks,Math.floor(vertical/stepMs))
+ const fraction=vertical>=blocks*stepMs?0:(vertical%stepMs)/stepMs
+ return [to[0],to[1],from[2]-Math.min(blocks,whole+ease(fraction))]
+}
 function travel(obj,from,to,across,down){
  obj.position.lerpVectors(from,to,across)
  obj.position.y=from.y+(to.y-from.y)*down
@@ -351,17 +400,18 @@ function show(s,smooth=false,move=null){
   forkMesh.rotation.y=yaw(s.looseFork.facing)
  }
  chef=makeChef();food=s.sausages.map(makeLink)
- const pickup=move&&prev.skewered==null&&s.skewered!=null&&prev.pos.every((n,i)=>n===s.pos[i])
+ const pickup=move&&prev.skewered==null&&s.skewered!=null
  // An accepted perpendicular input that leaves the heading unchanged
  // after a corner push is a short sweep. The body stays on its square.
  const rebound=move&&prev.facing===s.facing&&prev.pos.every((v,i)=>v===s.pos[i])&&
   Math.abs(Math.cos(yaw(move)-yaw(prev.facing)))<.01
  const reverse=smooth&&!move
- const falling=smooth&&(reverse?dropsBetween(s,prev):dropsBetween(prev,s))
+ const climb=smooth?ladderMove(prev.pos,s.pos,move):null
+ const falling=smooth&&!climb&&(reverse?dropsBetween(s,prev):dropsBetween(prev,s))
  const sinking=falling&&s.platforms?.some((deck,i)=>deck.sunk!==prev.platforms[i].sunk)
- const slide=smooth?(rebound?255:pickup?340:sinking?205:150):0
- const length=slide+(falling?(sinking?215:190):0)
- anim={move,pickup,rebound,prev,reverse,falling,start:performance.now(),slide,length}
+ const slide=smooth?(climb?(climb.rise+1)*stepMs:rebound?255:pickup?340:sinking?205:stepMs):0
+ const length=slide+(falling&&!climb?(sinking?215:190):0)
+ anim={move,pickup,rebound,prev,reverse,falling,climb,start:performance.now(),slide,length}
  dirty=true
  return length
 }
@@ -371,7 +421,8 @@ function drawPose(progress){
  let old=prev.pos,newP=state.pos
  chef.visible=!!newP
  if(old&&newP){
-  travel(chef,vector(...old),vector(...newP),t,down)
+  if(anim.climb)chef.position.copy(vector(...ladderPoint(old,newP,anim.climb,progress)))
+  else travel(chef,vector(...old),vector(...newP),t,down)
   chef.position.y-=.145*((prev.riding!=null)*(1-down)+(state.riding!=null)*down)
   // A sausage can be lost while the player remains safely on the bank.
   if(state.playerLost||prev.playerLost){
@@ -414,16 +465,23 @@ function drawPose(progress){
  })
  food.forEach((g,i)=>{
   let b=state.sausages[i],a=prev.sausages[i]||b
-  const center=q=>vector(...q.pos).add(vector(q.axis==='X'?.5:0,q.axis==='Y'?.5:0,0))
-  const phase=anim.rebound?Math.min(1,2*t):anim.pickup&&i===state.skewered?(t<.5?0:1-Math.sin(Math.PI*t)):t
-  travel(g,center(a),center(b),phase,down)
+  const center=q=>[q.pos[0]+(q.axis==='X'?.5:0),q.pos[1]+(q.axis==='Y'?.5:0),q.pos[2]]
+  const start=center(a),end=center(b)
+  const pickupProgress=Math.max(0,Math.min(1,(t-pickupContact)/(1-pickupContact)))
+  const pickupPhase=pickupProgress*pickupProgress*(3-2*pickupProgress)
+  const phase=anim.rebound?Math.min(1,2*t):anim.pickup&&i===state.skewered?pickupPhase:t
+  const delta=old&&newP?newP.map((v,k)=>v-old[k]):[]
+  const carried=anim.climb&&a.axis===b.axis&&delta.length===3&&
+   b.pos.every((v,k)=>v-a.pos[k]===delta[k])
+  if(carried)g.position.copy(vector(...ladderPoint(start,end,anim.climb,progress)))
+  else travel(g,vector(...start),vector(...end),phase,down)
   if(a.axis!==b.axis&&prev.head===i&&state.head===i){
    let turn=angle(yaw(prev.facing),yaw(state.facing))*(t-1)
    g.rotation.y=(b.axis==='Y'?-Math.PI/2:0)+turn
    let pivot=vector(...newP)
    // Rotate the final offset around the head once. The interpolated
    // center would cut across the player and jump at the start of a turn.
-   g.position.copy(center(b)).sub(pivot).applyAxisAngle(new T.Vector3(0,1,0),turn).add(pivot)
+   g.position.copy(vector(...center(b))).sub(pivot).applyAxisAngle(new T.Vector3(0,1,0),turn).add(pivot)
   }
   const lift=(s,i)=>s.head===i?.025:0
   g.position.y+=lift(prev,i)*(1-down)+lift(state,i)*down
@@ -445,12 +503,21 @@ function tick(now){
  if(dirty){renderer.render(scene,camera);dirty=false}
 }
 requestAnimationFrame(tick)
-let drag,paint,hover
+let drag,paint,hover,pickObjects=false
 const ray=new T.Raycaster(),cursor=box(scene,0xffd352,0,0,0,.96,.065,.96,.026,false)
 cursor.visible=false
 function point(e){
  let r=el.getBoundingClientRect()
  ray.setFromCamera({x:2*(e.clientX-r.left)/r.width-1,y:1-2*(e.clientY-r.top)/r.height},camera)
+ if(pickObjects){
+  const hit=ray.intersectObjects([board,actors],true)[0]
+  if(hit){
+   for(let object=hit.object;object;object=object.parent){
+    if(object.userData.editorCell)return [...object.userData.editorCell,planeZ]
+   }
+   return [Math.round(hit.point.x),Math.round(hit.point.z),planeZ]
+  }
+ }
  const p=ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),-planeZ),new T.Vector3())
  return p?[Math.round(p.x),Math.round(p.z),planeZ]:null
 }
@@ -479,6 +546,6 @@ function magnify(f){zoom=T.MathUtils.clamp(zoom*f,.22,5);update()}
 el.onwheel=e=>{e.preventDefault();magnify(Math.exp(-e.deltaY*.0012))}
 export {layout,show,home,magnify}
 export function controls(opts){
- paint=opts.paint;hover=opts.hover;showGrid=opts.grid;showCoords=opts.coords;planeZ=opts.z
+ paint=opts.paint;hover=opts.hover;showGrid=opts.grid;showCoords=opts.coords;planeZ=opts.z;pickObjects=opts.pickObjects
  cursor.visible=false;if(level)overlay()
 }

@@ -22,13 +22,17 @@ def dispatch(payload):
         level.validate(state)
         if data.get("explain"):
             messages = []
-            after = level.step(state, data["action"], feedback=messages)
-            message = messages[0] if messages else None
-            if after == state and not message:
-                message = "No change after contact with the grill"
-            return json.dumps(
-                {"state": viewState(level, after), "reason": message}, sort_keys=True
+            trace = []
+            after = level.step(
+                state, data["action"], feedback=messages, trace=trace
             )
+            message = messages[0] if messages else None
+            if after == state and not message and not trace:
+                message = "No change after contact with the grill"
+            result = {"state": viewState(level, after), "reason": message}
+            if trace:
+                result["recoil"] = [viewState(level, step) for step in trace]
+            return json.dumps(result, sort_keys=True)
         state = level.step(state, data["action"])
     else:
         state = level.home

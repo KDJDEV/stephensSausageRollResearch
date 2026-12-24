@@ -22,6 +22,8 @@ class Motion:
         self.head = state.head
         self.links = list(state.sausages)
         self.decks = list(state.platforms)
+        self.loadDisplaced = False
+        self.recoilState = None
         self.status = "playing"
         self.continuousHeat = set()
 
@@ -125,7 +127,13 @@ class Motion:
             end = next(p for p in b.cells() if p != pivot)
             corner = tuple(x + y - z for x,y,z in zip(start, end, pivot))
             other = self.locations()
-            blocked = any(
+            # The fork sweeps the lower roller out from under the free end
+            # before it can transmit a turn to the shared load.
+            base = other.get(add(start, DOWN))
+            shared = base is not None and self.tip is not None and (
+                base == other.get(add(self.tip, d)) or base == other.get(add(self.pos, d))
+            )
+            blocked = shared or any(
                 self.level.solid(p)
                 or self.structureAt(p)
                 or self.forkAt(p)
@@ -136,6 +144,43 @@ class Motion:
             # still has to clear its own arc at body height.
             if not blocked:
                 self.links[self.head] = b
+        if not self.loose and self.tip is not None:
+            forkLoad = self.locations().get(add(self.tip, UP))
+            if forkLoad not in (None, self.held, self.head):
+                link = self.links[forkLoad]
+                occupied = self.locations()
+                if not any(
+                    self.level.support(p, occupied) or self.deckAt(p)
+                    for p in link.cells()
+                ):
+                    sign = 1 if clockwise else -1
+                    x, y, _ = self.pos
+                    pivot = add(self.pos, UP)
+                    rotatedPoints = [
+                        (x - sign * (p[1] - y), y + sign * (p[0] - x), p[2])
+                        for p in link.cells()
+                    ]
+                    rotated = link.pivot(self.pos, clockwise)
+                    corners = [
+                        tuple(a + b - c for a, b, c in zip(start, end, pivot))
+                        for start, end in zip(link.cells(), rotatedPoints)
+                    ]
+                    blocked = any(
+                        self.level.solid(p)
+                        or self.structureAt(p)
+                        or self.forkAt(p)
+                        or occupied.get(p) not in (None, forkLoad)
+                        for p in (*rotated.cells(), *corners)
+                    ) or any(
+                        (start, corner) in self.level.fences
+                        or (corner, end) in self.level.fences
+                        for start, end, corner in zip(
+                            link.cells(), rotatedPoints, corners
+                        )
+                    )
+                    if blocked:
+                        raise Blocked("Fork load blocks the turn")
+                    self.links[forkLoad] = rotated
         if not self.loose:
             corner = add(self.tip, d)
             for target, delta in ((corner, d), (add(self.pos, d), reverse(f))):
@@ -152,13 +197,106 @@ class Motion:
                 self.push([target], delta, self.pos, target, sweeping=target == corner)
         self.facing = action
 
+    def liftOverhang(self, dest, d):
+        """Raise a projecting end up the shaft, then step onto the landing."""
+        occupied = self.locations()
+        x, y, z = self.pos
+        for height in range(z + 1, dest[2] + 1):
+            i = occupied.get((x, y, height))
+            if i is None:
+                continue
+            if i == self.held or (self.loose and i == self.loose.pinned):
+                raise Blocked("Cannot lift a pinned sausage")
+            self.head = i
+            original = self.links[i]
+            for _ in range(height, dest[2] + 1):
+                if not self.moveLink(i, UP):
+                    if self.links[i] != original and self.pushHeadAside(i, dest, d):
+                        return (0, 0, 0)
+                    self.links[i] = original
+                    if self.pushHeadAside(i, dest, d):
+                        return (0, 0, 0)
+                    raise Blocked("No clearance for the ladder pickup")
+            if not self.moveLink(i, d):
+                if not self.pushHeadAside(i, dest, d):
+                    self.links[i] = original
+                    if self.pushHeadAside(i, dest, d):
+                        return (0, 0, 0)
+                    raise Blocked("No clearance for the ladder pickup")
+            return (0, 0, 0)
+        forkLanding = add(dest, D[self.facing])
+        i = occupied.get(forkLanding)
+        if not self.loose and i is not None and i not in (self.held, self.head):
+            if not self.moveLink(i, UP):
+                raise Blocked("No clearance for the fork pickup")
+            return (0, 0, 0)
+        i = occupied.get(dest)
+        if i is not None and i not in (self.held, self.head):
+            self.head = i
+            if not self.moveLink(i, UP) and not self.pushHeadAside(i, dest, d):
+                raise Blocked("No clearance for the ladder pickup")
+            return (0, 0, 0)
+        return None
+
+    def pushHeadAside(self, i, dest, d):
+        """Move a blocked head load clear of the ladder shaft."""
+        f = D[self.facing]
+        path = {dest, add(dest, f)}
+        for z in range(self.pos[2] + 1, dest[2] + 1):
+            path.update((p[0], p[1], z) for p in (self.pos, self.tip) if p is not None)
+        original = self.links[i]
+        sides = (reverse(d), d, f, reverse(f))
+        queue = [(original, 0)]
+        seen = {(original.pos, original.axis)}
+        for current, distance in queue:
+            self.links[i] = current
+            for side in sides:
+                self.links[i] = current
+                if not self.moveLink(i, side):
+                    continue
+                candidate = self.links[i]
+                key = (candidate.pos, candidate.axis)
+                if key in seen:
+                    continue
+                seen.add(key)
+                taken = self.locations()
+                if not any(self.supported(p, taken) for p in candidate.cells()):
+                    continue
+                if not any(p in path for p in candidate.cells()):
+                    self.head = None
+                    self.loadDisplaced = True
+                    return True
+                if distance < 4:
+                    queue.append((candidate, distance + 1))
+        self.links[i] = original
+        self.head = i
+        return False
+
     def translate(self, d, ladder, rider):
         f = D[self.facing]
         dest = ladder or add(self.pos, d)
         delta = tuple(b - a for a, b in zip(self.pos, dest))
+        ascendingLadder = ladder is not None and delta[2] > 0
         self.checkEdge(self.pos, dest)
         if self.tip:
             self.checkEdge(self.tip, add(dest, f))
+        forkLoad = None
+        if not self.loose and self.tip is not None:
+            forkLoad = self.locations().get(add(self.tip, UP))
+            if forkLoad in (self.held, self.head):
+                forkLoad = None
+            # On ascent, carry a fork-contact load even when its far half rests on a ledge.
+            elif forkLoad is not None and not ascendingLadder and any(
+                self.supported(p, self.locations())
+                for p in self.links[forkLoad].cells()
+            ):
+                forkLoad = None
+            if forkLoad is not None and delta != (0, 0, 0):
+                if not self.moveLink(forkLoad, delta):
+                    self.loadDisplaced = True
+        headMotion = None
+        if ascendingLadder and self.head is None:
+            headMotion = self.liftOverhang(dest, d)
         if ladder and abs(delta[2]) > 1:
             # A tall ladder uses one action. Check the outside column along
             # the whole shaft, including the carried fork and its free end.
@@ -210,18 +348,25 @@ class Motion:
             ):
                 load, self.head = self.head, None
             else:
-                self.carryHead(delta)
+                self.carryHead(
+                    headMotion if headMotion is not None else delta,
+                    required=headMotion is not None,
+                )
         self.push(targets, delta, dest, tip, translating=True, rider=rider, load=load)
         if self.hot(dest):
-            if self.old.skewered is not None or ladder or rider is not None:
+            if ladder or rider is not None:
                 raise Blocked(f"Cannot step onto the grill at {dest} during this move")
-            if self.held is not None:
-                # The outward thrust pinned a link. Retract it through normal
-                # contact and heat resolution, within the same transaction.
+            self.recoilState = replace(self.snapshot(), pos=dest)
+            if self.held is not None or (
+                self.old.head is not None and self.head is None
+            ):
+                # Retract the pushed load through normal contact resolution.
                 self.push([self.pos, self.tip], reverse(delta), self.pos, self.tip)
             dest = self.pos
             if self.head is not None:
                 self.carryHead(reverse(delta))
+            self.settle(set(), self.pos, self.tip)
+            self.settleFork()
         self.pos = dest
         if rider is not None:
             base = self.links[rider]
@@ -251,8 +396,7 @@ class Motion:
         if not self.supported(self.pos, taken) and self.status != "lost":
             raise Blocked(f"No footing for the player at {self.pos}")
 
-    def carryHead(self, delta):
-        i = self.head
+    def moveLink(self, i, delta):
         candidate = self.links[i].moved(delta, False)
         cells = self.locations()
         if any(
@@ -262,12 +406,18 @@ class Motion:
             or cells.get(p) not in (None, i)
             for p in candidate.cells()
         ):
+            return False
+        self.links[i] = candidate
+        return True
+
+    def carryHead(self, delta, *, required=False):
+        if not self.moveLink(self.head, delta):
+            if required:
+                raise Blocked("No clearance for the ladder pickup")
             # Leave both halves in world coordinates. The support pass
             # catches the other half if Stephen is still underneath it,
             # or drops the link vertically once he steps clear.
             self.head = None
-        else:
-            self.links[i] = candidate
 
     def descend(self, z, d):
         """The sausage has settled. Follow its vertical path and test the fork."""
@@ -527,6 +677,10 @@ class Motion:
                 b = self.links[i]
                 if not b.pos[2] or b.lost or i in moving or i == self.head:
                     continue
+                # A shared load may still belong to the stack at the start
+                # of a turn. Let gravity transfer it to the stationary player.
+                if not translating and add(body, UP) in b.cells():
+                    continue
                 bases = {
                     occupied[add(p, DOWN)]
                     for p in b.cells()
@@ -627,10 +781,12 @@ class Motion:
                 self.loose = replace(self.loose, pos=add(self.loose.pos, delta, steps))
             roll = steps % 2 == 1 and rolls(i)
             self.links[i] = b.moved(tuple(v * steps for v in delta), roll)
-        if (moving or released or shiftedFork or self.decks or self.old.head is not None
+        if (moving or released or shiftedFork or self.loadDisplaced or self.decks
+                or self.old.head is not None
                 or (not translating and not sweeping and any(b.pos[2] for b in self.links))):
             self.settle(set(moving), body, tip, sweeping=sweeping)
             self.settleFork()
+        self.loadDisplaced = False
 
     def settleFork(self):
         if not self.loose or self.loose.lost:
@@ -659,10 +815,19 @@ class Motion:
             b = self.links[i]
             if b.lost:
                 continue
-            while i not in (self.held, self.head) and not any(
-                p == transient or self.supported(p, taken) for p in b.cells()
-            ):
-                if add(body, UP) in b.cells() and self.head is None:
+            while i not in (self.held, self.head):
+                overPlayer = add(body, UP) in b.cells()
+                overFork = not self.loose and tip is not None and any(
+                    add(p, DOWN) == tip for p in b.cells()
+                )
+                if overPlayer and overFork and self.head is None:
+                    self.head = i
+                    break
+                if overFork or any(
+                    p == transient or self.supported(p, taken) for p in b.cells()
+                ):
+                    break
+                if overPlayer and self.head is None:
                     self.head = i
                     break
                 moving.add(i)
