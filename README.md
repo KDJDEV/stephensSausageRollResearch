@@ -192,7 +192,9 @@ The default curriculum includes 46 boards from Worlds 1–4. To opt into all pro
 
 ## Kaggle RL progression
 
-Open [notebooks/kaggle_rl_progression.ipynb](notebooks/kaggle_rl_progression.ipynb) in Kaggle to run the simulator baseline, collect verified search demonstrations, train a behavior-cloning policy, and compare it with PPO. Enable Kaggle Internet for the notebook's default GitHub clone, or attach this repository as a Kaggle Dataset and point the setup cell to it.
+Open [notebooks/kaggle_rl_progression.ipynb](notebooks/kaggle_rl_progression.ipynb) in Kaggle to train a PPO policy through Worlds 1–3 in order and measure how far it gets. The notebook also includes a parallel guided-MCTS baseline. Enable Kaggle Internet for the default GitHub clone, or attach this repository as a Kaggle Dataset and point the setup cell to it.
+
+For example, run `python -m sim.mcts --worlds 1 2 --mode guided --workers 4` for parallel MCTS from a terminal. Each worker explores an independent tree with a different seed; the first verified win asks the other workers to stop. Per-worker budgets apply, and separate log files are kept for each worker count.
 
 ```python
 from sim.engine import Level, Game, levelsDir

@@ -15,13 +15,17 @@ Two modes:
   guided  no rollouts. Children are scored by a level-independent heuristic
           plus a count-based novelty bonus.
 
-Usage:  python -m sim.mcts --worlds 1 2 --mode guided
+Independent root searches can run in parallel with --workers.
+
+Usage:  python -m sim.mcts --worlds 1 2 --mode guided --workers 4
 """
 
 import argparse
+from concurrent.futures import ProcessPoolExecutor, as_completed
 import gc
 import json
 import math
+import multiprocessing
 import random
 import time
 from collections import deque
@@ -33,6 +37,7 @@ from .env import GrillEnv
 from .tas import tasInputs
 
 actions = tuple(D)  # N, E, S, W: the same order as GrillEnv's action space
+_parallelStopEvent = None
 
 
 def manhattan(a, b):
@@ -213,10 +218,14 @@ class MCTS:
                 queue.append(child)
         return None
 
-    def search(self, maxStates=300_000, maxSeconds=240.0):
+    def search(self, maxStates=300_000, maxSeconds=240.0, stopEvent=None):
         """Stop at the first win, a proof of no win, or a budget."""
         start = time.perf_counter()
-        while not self.goals and not self.root.dead:
+        while (
+            not self.goals
+            and not self.root.dead
+            and (stopEvent is None or not stopEvent.is_set())
+        ):
             self.iterate()
             if len(self.table) >= maxStates:
                 break
@@ -253,6 +262,116 @@ class MCTS:
             seconds=round(time.perf_counter() - start, 2),
             pruned=self.pruned,
         )
+
+
+def _initParallelWorker(stopEvent):
+    global _parallelStopEvent
+    _parallelStopEvent = stopEvent
+
+
+def _parallelWorker(payload):
+    data, mode, seed, c, rollout, novelty, maxStates, maxSeconds = payload
+    solver = MCTS(
+        Level(data), mode=mode, seed=seed, c=c, rollout=rollout, novelty=novelty
+    )
+    result = solver.search(maxStates, maxSeconds, stopEvent=_parallelStopEvent)
+    if result["actions"] and verify(solver.level, result["actions"]):
+        _parallelStopEvent.set()
+    return seed, result
+
+
+def parallelSearch(
+    level,
+    mode="guided",
+    workers=2,
+    seed=0,
+    c=None,
+    rollout=40,
+    novelty=0.3,
+    maxStates=300_000,
+    maxSeconds=240.0,
+):
+    """Run independent root searches; aggregate work and return the best result.
+
+    Each worker gets its own tree and seed. A found win signals other workers
+    to stop; reported state and iteration totals sum worker-local work, including
+    states duplicated between trees.
+    """
+    if type(workers) is not int or workers < 1:
+        raise ValueError("workers must be a positive integer")
+    if workers == 1:
+        return MCTS(
+            level, mode=mode, seed=seed, c=c, rollout=rollout, novelty=novelty
+        ).search(maxStates, maxSeconds)
+
+    start = time.perf_counter()
+    context = multiprocessing.get_context()
+    stopEvent = context.Event()
+    payloads = [
+        (
+            level.data,
+            mode,
+            seed + i,
+            c,
+            rollout,
+            novelty,
+            maxStates,
+            maxSeconds,
+        )
+        for i in range(workers)
+    ]
+    with ProcessPoolExecutor(
+        max_workers=workers,
+        mp_context=context,
+        initializer=_initParallelWorker,
+        initargs=(stopEvent,),
+    ) as pool:
+        futures = [pool.submit(_parallelWorker, payload) for payload in payloads]
+        completed = [future.result() for future in as_completed(futures)]
+
+    winners = [
+        (workerSeed, result)
+        for workerSeed, result in completed
+        if result["actions"] and verify(level, result["actions"])
+    ]
+    if winners:
+        workerSeed, best = min(
+            winners, key=lambda item: (len(item[1]["actions"]), item[0])
+        )
+        outcome = "won"
+    else:
+        def score(item):
+            result = item[1]
+            cooked, total = map(int, result["bestCooked"].split("/"))
+            return cooked / total, result["states"], item[0]
+
+        workerSeed, best = max(completed, key=score)
+        outcome = (
+            "exhausted"
+            if all(result["outcome"] == "exhausted" for _, result in completed)
+            else "budget"
+        )
+
+    pruned = {
+        key: sum(result["pruned"][key] for _, result in completed)
+        for key in best["pruned"]
+    }
+    actionsFound = best["actions"] if winners else None
+    combined = dict(
+        outcome=outcome,
+        actions=actionsFound,
+        partial=None if winners else best["partial"],
+        firstPathLength=len(actionsFound) if actionsFound else None,
+        states=sum(result["states"] for _, result in completed),
+        iterations=sum(result["iterations"] for _, result in completed),
+        bestCooked=best["bestCooked"],
+        seconds=round(time.perf_counter() - start, 2),
+        pruned=pruned,
+        workers=workers,
+    )
+    if winners:
+        combined["verified"] = True
+    return combined
 
 
 def bfs(level, maxStates=2_000_000, maxSeconds=120.0):
@@ -320,13 +439,20 @@ def main():
     parser.add_argument("--orders", type=int, nargs="+", help="only these level numbers")
     parser.add_argument("--mode", choices=("uct", "guided", "bfs"), default="guided")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--workers", type=int, default=1, help="independent parallel search trees")
     parser.add_argument("--max-states", type=int, default=300_000)
     parser.add_argument("--seconds", type=float, default=240.0)
     parser.add_argument("--out", default="results/mcts_results")
     args = parser.parse_args()
+    if args.workers < 1:
+        parser.error("--workers must be positive")
+    if args.mode == "bfs" and args.workers != 1:
+        parser.error("--workers is only supported for UCT and guided MCTS")
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    log = out / f"{args.mode}-seed{args.seed}.jsonl"
+    workerTag = f"-workers{args.workers}" if args.workers > 1 else ""
+    runTag = f"{args.mode}-seed{args.seed}{workerTag}"
+    log = out / f"{runTag}.jsonl"
     done = set()
     if log.exists():  # resume; delete the file to rerun
         done = {json.loads(x)["file"] for x in log.read_text().splitlines()}
@@ -338,24 +464,32 @@ def main():
             level = Level.load(path)
             if args.mode == "bfs":
                 result = bfs(level, args.max_states, args.seconds)
+            elif args.workers > 1:
+                result = parallelSearch(
+                    level,
+                    mode=args.mode,
+                    workers=args.workers,
+                    seed=args.seed,
+                    maxStates=args.max_states,
+                    maxSeconds=args.seconds,
+                )
             else:
                 solver = MCTS(level, args.mode, args.seed)
                 result = solver.search(args.max_states, args.seconds)
                 del solver
+            if args.mode != "bfs":
                 if result["actions"]:
                     result["moves"] = len(result["actions"])
                     result["verified"] = verify(path, result["actions"])
                     replay = dict(level=path.name, actions=result["actions"])
-                    (out / f"{args.mode}-seed{args.seed}-{path.stem}.json").write_text(
-                        json.dumps(replay)
-                    )
+                    (out / f"{runTag}-{path.stem}.json").write_text(json.dumps(replay))
                 elif result["partial"]:  # closest approach, not a solution
                     replay = dict(
                         level=path.name,
                         actions=result["partial"],
                         cooked=result["bestCooked"],
                     )
-                    name = f"{args.mode}-seed{args.seed}-{path.stem}-partial.json"
+                    name = f"{runTag}-{path.stem}-partial.json"
                     (out / name).write_text(json.dumps(replay))
             row = dict(world=world, order=order, file=path.name, name=level.name, tas=tasInputs.get(level.name), **result)
             with log.open("a") as f:
