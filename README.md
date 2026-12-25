@@ -4,7 +4,7 @@ A deterministic Python simulator with editable opening layouts for the 86 named 
 
 | Scope | Evidence |
 | --- | --- |
-| 86 opening JSON files | 40 main campaign levels across Worlds 1–3 and 46 draft layouts in Worlds 4–7. Each has a board-specific review note. |
+| 86 opening JSON files | 46 main campaign levels across Worlds 1–4 and 40 draft layouts in Worlds 5–7. Each has a board-specific review note. |
 | 344 reference samples | Four images per named title. See [the timestamp index](docs/grillLab-timestamps.csv) for time, JSON path and uncertainty. |
 | 8 full replay reconstructions | Southjaunt, Infant’s Break, The Anchorage, Emerson Jetty, Cove, Rough Field, Fallow Earth and Cold Finger. Compare 145 selected poses. Inputs are inferred from video. |
 | 6 excerpts | Sad Farm, The Great Tower, Cold Jag, Land’s End, Sea Dragon and Wobblecliff. Cold Jag and Sea Dragon start from intermediate positions. The six excerpts cover 45 poses. |
@@ -188,7 +188,11 @@ env.setState(checkpoint)
 env.close()
 ```
 
-The default curriculum includes 40 boards from Worlds 1–3. To opt into all provisional layouts, pass `levels=campaignPaths()`. For one world, use `campaignPaths(world=4)`. For the seven complete replay comparisons use the selection below. Replay directions are never observations.
+The default curriculum includes 46 boards from Worlds 1–4. To opt into all provisional layouts, pass `levels=campaignPaths()`. For one world, use `campaignPaths(world=4)`. For the seven complete replay comparisons use the selection below. Replay directions are never observations.
+
+## Kaggle RL progression
+
+Open [notebooks/kaggle_rl_progression.ipynb](notebooks/kaggle_rl_progression.ipynb) in Kaggle to run the simulator baseline, collect verified search demonstrations, train a behavior-cloning policy, and compare it with PPO. Enable Kaggle Internet for the notebook's default GitHub clone, or attach this repository as a Kaggle Dataset and point the setup cell to it.
 
 ```python
 from sim.engine import Level, Game, levelsDir

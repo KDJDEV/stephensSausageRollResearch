@@ -2,8 +2,7 @@
   "name": "Gator Paddock",
   "order": 46,
   "world": 4,
-  "draft": true,
-  "review": "draft",
+  "review": "layout",
   "sourceSeconds": 1287.75,
   "uncertainty": "World 4 at 190s shows three ladder faces on the staggered steps. At 196s a break in the hedge leads to the three-row grill and raised rim. The rim depth is inferred.",
   "terrain": [

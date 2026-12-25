@@ -243,7 +243,7 @@ def testHotTileRecoil():
 
 
 def testWretchSidestepsAndUndo():
-    game = Game(Level.load(levelsDir.parent / "drafts/41-wretchs-retreat.json"))
+    game = Game(Level.load(levelsDir / "41-wretchs-retreat.json"))
     held = game.replay("WSWESNWWW")[-1]
     assert held.skewered == 1 and held.pos == (5, 3, 0)
     for action, y in [("S", 4), ("N", 2)]:

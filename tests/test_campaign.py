@@ -26,7 +26,7 @@ def testMovieIndex():
         assert level["world"] == ref["world"] == int(row["world"])
         assert i == level["order"] == ref["order"] == int(row["order"])
         assert not level.get("partial")
-        if 17 <= i <= 40:
+        if 17 <= i <= 46:
             assert row["levelFile"].startswith("levels/")
             assert not level.get("draft") and level["review"] != "draft"
         assert level["review"] == row["evidence"] and level["uncertainty"]
@@ -58,7 +58,10 @@ def testOpenings():
 @pytest.mark.parametrize("kind", ["flat", "entities"])
 def testCurriculum(kind):
     env = GrillEnv(levels=campaignPaths(), observation=kind)
-    assert [l.name for l in GrillEnv().levels] == [l.name for l in env.levels[:40]]
+    default_levels = GrillEnv().levels
+    assert [l.name for l in default_levels] == [l.name for l in env.levels[:46]]
+    assert [l.data["world"] for l in default_levels[-6:]] == [4] * 6
+    assert all(not l.data.get("draft") for l in default_levels)
     kinds = set()
     for i in range(86):
         obs, _ = env.reset(seed=4, options={"level": i})

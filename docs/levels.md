@@ -13,7 +13,7 @@ Each of the 86 entries has four reference samples. Another 162 checkpoint frames
 * **layout** marks a main campaign layout whose completion is unverified.
 * **draft** means completion remains unverified on the current layout. Partial footage comparisons can still apply.
 
-The directory marks reconstruction maturity independently. A layout under drafts remains experimental even if a trace works. Metadata is advisory for the shipped files and may become stale if you change a board.
+The directory marks reconstruction maturity independently. A layout under drafts remains experimental even if a trace works. World 4 (orders 41–46) is part of the main campaign after owner verification. Metadata is advisory for the shipped files and may become stale if you change a board.
 
 ## File contract
 
@@ -68,7 +68,7 @@ Every entry below passed a reachability search. Only the three marked **replay**
 | --- | --- | --- |
 | 2 | 17–26 | See [World 2](world2.md) for the ten opening poses and [the comparison tool](world2.html) for the two versions. Four complete replays and two excerpts have frame checks. Tower completion remains unverified. |
 | 3 | 27–40 | Separate heights, ladders and snow shelves. Cold Jag has an opening file and a distinct mid-ride comparison file. The latter uses local coordinates and estimated heat. |
-| 4 | 41–46 | Raised banks, posts, slots and rails. Wretch’s Retreat has a fixed-facing movement regression. Verify hidden ledges and fork attachments. |
+| 4 | 41–46 | Owner-verified main campaign layouts. Raised banks, posts, slots and rails. Wretch’s Retreat has a fixed-facing movement regression. |
 | 5 | 47–59 | Height transitions, gaps and detached-fork situations. Land’s End starts on a roller and has an elevated destination. Other exit poses may also need revision. |
 | 6 | 60–74 | Tree arms, posts and moving hot cells use rigid groups. Sea Dragon has a one-turn comparison. Verify travel, support and attachment constraints. |
 | 7 | 75–86 | Mobile swans, wooden lifts and tables use simplified independent pieces. God Pillar has eight provisional tables. Tower building and the final transition remain unresolved. |

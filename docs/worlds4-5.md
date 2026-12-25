@@ -2,7 +2,7 @@
 
 Times below are seconds from the start of **World 4.mp4** or **World 5-compressed.mp4**. The title column gives the first strong title detection, so the fade may start slightly earlier. The original campaign timestamps in the CSV files still refer to the combined recording.
 
-I scanned the title area at 30 fps, ran Windows OCR on the title crops and checked the readings visually. I reviewed frames at two-second intervals across both runs and checked closer views around openings, camera turns and exits. Each draft's uncertainty field records the remaining estimates. The tests check geometry and simulator behavior. Full solution replays remain unverified.
+I scanned the title area at 30 fps, ran Windows OCR on the title crops and checked the readings visually. I reviewed frames at two-second intervals across both runs and checked closer views around openings, camera turns and exits. The World 4 layouts have since been verified by the project owner and are part of the main campaign; World 5 remains provisional. Individual uncertainty notes preserve the evidence and remaining modeling limits. Full solution replays remain unverified.
 
 | Level | Title (s) | Later view (s) | Detail to check |
 | --- | ---: | ---: | --- |

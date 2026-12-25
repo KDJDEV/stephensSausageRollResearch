@@ -192,7 +192,7 @@ def testSweepUnderSharedLoad(head):
     [("E", Link((-2, 0, 3), "Y", 1)), ("W", Link((-4, 1, 3), "Y", 1))],
 )
 def testTurnRotatesForkSupportedSausage(direction, expected):
-    level = Level.load(levelsDir.parent / "drafts/42-toads-folly.json")
+    level = Level.load(levelsDir / "42-toads-folly.json")
     state = replace(
         level.home,
         pos=(-3, 1, 2),
@@ -340,7 +340,7 @@ def testBlockedLadderPickupCanRouteLoadAroundAnObstruction():
 
 
 def testToadsFollyClimbShiftsOverhangAtItsSupportedHeight():
-    level = Level.load(levelsDir.parent / "drafts/42-toads-folly.json")
+    level = Level.load(levelsDir / "42-toads-folly.json")
     state = replace(
         level.home,
         pos=(-2, 0, 0),
