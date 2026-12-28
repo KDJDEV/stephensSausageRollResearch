@@ -339,7 +339,7 @@ def testBlockedLadderPickupCanRouteLoadAroundAnObstruction():
     assert top.sausages[0].pos == (4, 4, 1)
 
 
-def testToadsFollyClimbShiftsOverhangAtItsSupportedHeight():
+def testToadsFollyClimbLiftsOverhangAgainstPillar():
     level = Level.load(levelsDir / "42-toads-folly.json")
     state = replace(
         level.home,
@@ -354,8 +354,13 @@ def testToadsFollyClimbShiftsOverhangAtItsSupportedHeight():
     level.validate(state)
     top = level.step(state, "W")
     level.validate(top)
-    assert top.pos == (-3, 0, 2) and top.head is None
-    assert top.sausages[0].pos == (-3, -1, 2)
+    # World 4, 49s. The pillar stops the horizontal shift, but the
+    # projecting link comes back down on the player's head.
+    assert top.pos == (-3, 0, 2) and top.head == 0
+    assert top.sausages[0].pos == (-3, 0, 3)
+    back = level.step(top, "E")
+    level.validate(back)
+    assert back.head == 0 and back.sausages[0].pos == (-2, 0, 1)
 
 
 def testLadderOntoSausage():

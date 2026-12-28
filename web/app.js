@@ -127,7 +127,12 @@ async function watch(replay,opening){
   }
  }finally{stopRun()}
 }
-async function move(action,automatic=false){
+addEventListener('replay-step',({detail})=>{
+ detail.busy=busy
+ if(busy||watching||!['N','E','S','W'].includes(detail.action))return
+ detail.done=move(detail.action,true,false)
+})
+async function move(action,automatic=false,animate=true){
  if(!automatic)stopRun()
  if(editing||!state||state.status!=='playing')return
  if(busy){if(queue.length<8)queue.push(action);return}
@@ -136,7 +141,9 @@ async function move(action,automatic=false){
   let {state:next,reason,recoil=[]}=await engine({level,state,action,explain:true})
   if(JSON.stringify(next)!==JSON.stringify(state)||recoil.length){
    history.push(state);actions.push(action);state=next
-   if(recoil.length){
+   if(!animate){
+    refresh(false)
+   }else if(recoil.length){
     const reverse={N:'S',E:'W',S:'N',W:'E'}[action]
     for(const transient of recoil){
      let duration=scene.show(transient,true,action)

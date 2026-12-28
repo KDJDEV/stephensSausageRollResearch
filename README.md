@@ -175,6 +175,18 @@ python tools/benchmark.py
 python tools/stress.py
 ```
 
+Run `python tools/importTas.py` to regenerate `results/tas_results` from the numbered
+demos in `TASInputs`. The importer checks chapter names against `videoOrder.txt`,
+uses gaps in `timings.txt` to trim travel, and applies eight verified demo
+assignments where the demo numbers differ from chapter order.
+
+Run `python tools/checkTas.py` to check the campaign against `results/tas_results`.
+Use `--level 4` to inspect one board or `--json results/tas-check.json` to save
+the results and failure states. Move numbers start at 1 in the converted replay.
+The checker stops at the first rejected move or terminal state. An unfinished
+replay used every input without winning. A board can diverge from the recording
+before the first observable failure.
+
 These scripts do not train a policy. The search checker operates independently of the environment. To prevent any file access by an experimental agent, give it only observations and rewards over your own process boundary. A Python object in the same process is not a sandbox. Keep replays, images, docs and test fixtures out of any training corpus.
 
 ```python

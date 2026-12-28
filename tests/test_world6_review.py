@@ -22,8 +22,8 @@ def testDecayUpperShelfAndSupport():
     level = board(62)
     lower, upper = level.home.sausages[2:]
     span = level.home.platforms[1]
-    assert upper.pos == (-1, -7, 3)
-    assert (1, -6, 3) in span.cells
+    assert upper.pos == (-1, -6, 2)
+    assert (1, -5, 3) in span.cells
     x, y, z = lower.pos
     assert (x, y, z + 1) in span.blocks
 
@@ -95,20 +95,20 @@ def testDecaySteppedSpan():
     level = board(62)
     home = level.home
     span = home.platforms[1]
-    assert (3, -6, 0) in span.cells
+    assert (3, -5, 0) in span.cells
     assert {z for x, y, z in span.blocks if x == 3} == {2}
-    start = replace(home, pos=(0, -5, 0), facing="E")
+    start = replace(home, pos=(0, -4, 0), facing="E")
     level.validate(start)
     rolled = level.step(start, "E")
-    assert rolled.sausages[2].pos == (3, -6, 0)
+    assert rolled.sausages[2].pos == (3, -5, 0)
     assert rolled.platforms[1] == home.platforms[1].moved((0, 0, -1))
-    assert (3, -6, -1) in rolled.platforms[1].cells
+    assert (3, -5, -1) in rolled.platforms[1].cells
     level.validate(State.read(rolled.serialize()))
 
     # Separate checkpoint with the fork through the southern half.
-    pull = replace(rolled, pos=(4, -5, 0), facing="W", skewered=2)
+    pull = replace(rolled, pos=(4, -4, 0), facing="W", skewered=2)
     level.validate(pull)
     released = level.step(pull, "S")
-    assert released.sausages[2].pos == (3, -5, 0)
+    assert released.sausages[2].pos == (3, -4, 0)
     assert released.platforms[1].sunk
     level.validate(released)

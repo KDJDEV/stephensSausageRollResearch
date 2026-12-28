@@ -12,5 +12,5 @@
   "ladders":[{"pos":[-2,0,0],"dir":"N","rise":1}],
   "player":{"pos":[0,0,1],"facing":"N"},
   "sausages":[{"pos":[0,-3,0],"axis":"Y"},{"pos":[0,-1,0],"axis":"Y"}],
-  "goal":{"cookAll":true,"returnHome":true,"requireFacing":true}
+  "goal":{"cookAll":true,"returnHome":true,"requireFacing":true,"dock":{"pos":[4,2,1],"facing":"N"}}
 }

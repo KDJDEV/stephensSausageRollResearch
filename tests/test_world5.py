@@ -48,24 +48,25 @@ def test_dead_end_lift_then_push_whole_island():
 
 def test_skeleton_roll_under_loose_fork_and_carry_it_back():
     level = Level.load(ROOT / "drafts" / "49-skeleton.json")
+    # The east tower and its approach are one row farther north.
     start = State(
-        pos=(23, 1, 1), facing="W", looseFork=Fork((22, 1, 2), "W"),
+        pos=(23, 0, 1), facing="W", looseFork=Fork((22, 0, 2), "W"),
         sausages=tuple(Link(p, "Y", down=1) for p in (
-            (22, 0, 0), (22, 0, 1), (23, 0, 0)
+            (22, -1, 0), (22, -1, 1), (23, -1, 0)
         )),
     )
     level.validate(start)
     pushed = level.step(start, "E")
     level.validate(pushed)
-    assert pushed.pos == (22, 1, 1)
+    assert pushed.pos == (22, 0, 1)
     assert pushed.looseFork == start.looseFork
-    assert [b.pos for b in pushed.sausages] == [(21, 0, 0), (21, 0, 1), (22, 0, 0)]
+    assert [b.pos for b in pushed.sausages] == [(21, -1, 0), (21, -1, 1), (22, -1, 0)]
     assert all(b.down == 0 for b in pushed.sausages)
 
     back = level.step(State.read(pushed.serialize()), "W")
     level.validate(back)
     assert back.pos == start.pos
-    assert back.looseFork == Fork((23, 1, 2), "W")
+    assert back.looseFork == Fork((23, 0, 2), "W")
     assert back.sausages[:2] == pushed.sausages[:2]
     assert back.sausages[2] == start.sausages[2]
 
