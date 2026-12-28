@@ -288,7 +288,7 @@ function makeDeck(deck){
  }
  if(deck.rigid){
   const table=level.structures==='tables'
-  wood=table?0xbf7540:0x379799
+  wood=table?0xbf7540:level.liftHeight?0xe7e1ef:0x379799
   for(let [x,y,z] of deck.blocks){
    if(table){
     const leg=z===0, w=leg?.62:.985
@@ -296,9 +296,9 @@ function makeDeck(deck){
     for(let h of [.12,.8])box(g,0xbd7343,x,z+h,y,w+.015,.082,w+.015,.01)
     continue
    }
-   box(g,0x28556a,x,z+.453,y,.95,.96,.95,.063)
-   box(g,0x79d3c8,x,z+.91,y,.98,.12,.98,.034)
-   box(g,0x509fa0,x,z+.31,y,.969,.105,.97,.022)
+   box(g,level.liftHeight?0xaba5bf:0x28556a,x,z+.453,y,.95,.96,.95,.063)
+   box(g,level.liftHeight?0xf7f3ff:0x79d3c8,x,z+.91,y,.98,.12,.98,.034)
+   box(g,level.liftHeight?0xd4cde3:0x509fa0,x,z+.31,y,.969,.105,.97,.022)
   }
  }
  for(let [x,y,z] of deck.cells){
@@ -338,7 +338,7 @@ function motionPhase(progress){
  const down=length>slide?Math.max(0,(elapsed-slide)/(length-slide))**2:across
  return reverse?[1-across,1-down]:[across,down]
 }
-function ladderMove(from,to,key){
+function ladderMove(from,to,key,platforms){
  const same=(a,b)=>a.every((v,i)=>v===b[i])
  // Any upward player displacement is a ladder ascent; trust the actual state delta.
  if(to[2]>from[2])return {rise:to[2]-from[2],ascending:true}
@@ -354,7 +354,7 @@ function ladderMove(from,to,key){
   const result=match(low,high,rung.dir)
   if(result)return result
  }
- for(const deck of level.platforms||[]){
+ for(const deck of platforms||[]){
   if(!deck.rung||!deck.direction)continue
   const [dx,dy]=dirs[deck.direction],high=deck.rung
   const low=[high[0]+dx,high[1]+dy,high[2]-1]
@@ -406,7 +406,7 @@ function show(s,smooth=false,move=null){
  const rebound=move&&prev.facing===s.facing&&prev.pos.every((v,i)=>v===s.pos[i])&&
   Math.abs(Math.cos(yaw(move)-yaw(prev.facing)))<.01
  const reverse=smooth&&!move
- const climb=smooth?ladderMove(prev.pos,s.pos,move):null
+ const climb=smooth?ladderMove(prev.pos,s.pos,move,prev.platforms):null
  const falling=smooth&&!climb&&(reverse?dropsBetween(s,prev):dropsBetween(prev,s))
  const sinking=falling&&s.platforms?.some((deck,i)=>deck.sunk!==prev.platforms[i].sunk)
  const slide=smooth?(climb?(climb.rise+1)*stepMs:rebound?255:pickup?340:sinking?205:stepMs):0
@@ -441,7 +441,15 @@ function drawPose(progress){
  if(forkMesh){
   const end=state.looseFork.pos
   let start=prev.looseFork?.pos||[old[0]+dirs[prev.facing][0],old[1]+dirs[prev.facing][1],old[2]]
-  travel(forkMesh,vector(...start),vector(...end),t,down)
+  if(prev.looseFork&&prev.head!=null&&prev.head===state.head&&
+     state.looseFork.pinned===state.head&&prev.looseFork.facing!==state.looseFork.facing){
+   const turn=angle(yaw(prev.looseFork.facing),yaw(state.looseFork.facing))*(t-1)
+   const pivot=vector(...newP)
+   forkMesh.rotation.y=yaw(state.looseFork.facing)+turn
+   forkMesh.position.copy(vector(...end)).sub(pivot).applyAxisAngle(new T.Vector3(0,1,0),turn).add(pivot)
+  }else if(anim.climb&&end.every((v,k)=>v-start[k]===newP[k]-old[k])){
+   forkMesh.position.copy(vector(...ladderPoint(start,end,anim.climb,progress)))
+  }else travel(forkMesh,vector(...start),vector(...end),t,down)
   if(anim.falling&&!prev.looseFork){
    // The fork leaves Stephen's hands at the lip, then settles independently.
    const [dx,dy]=dirs[prev.facing]
@@ -455,7 +463,10 @@ function drawPose(progress){
  }
  deckMeshes.forEach((g,i)=>{
   let b=state.platforms[i],a=prev.platforms?.[i]||b
-  g.position.copy(vector(...a.cells[0])).sub(vector(...b.cells[0])).multiplyScalar(1-t)
+  if(anim.climb&&a.cells[0][2]!==b.cells[0][2]){
+   const point=ladderPoint(a.cells[0],b.cells[0],anim.climb,progress)
+   g.position.copy(vector(...point)).sub(vector(...b.cells[0]))
+  }else g.position.copy(vector(...a.cells[0])).sub(vector(...b.cells[0])).multiplyScalar(1-t)
   if(a.sunk||b.sunk){
    const depth=1.35+Math.max(...b.cells.concat(b.blocks||[]).map(p=>p[2]))
    const fall=a.sunk?(b.sunk?1:1-down):down

@@ -36,7 +36,7 @@ Track two longitudinal halves and two material faces on each half. Each transver
 
 **Fallow Earth, 589.60–598.35 s.** At first the south half spans a hole. The fourth input sweeps the link north so its north half overhangs the bank. One patch encounters the hot strip before the pin. The link follows the fork around the raised corner. The initial transcription misplaced the western hole and start. The revised 50-input trace agrees with 18 snapped poses. The grip interval and heat identities are inferred.
 
-**Land’s End, 1560.02–1560.96 s and 1572.37–1574.74 s.** The player moves west with a vertical sausage across alternating holes. The opening trace checks the same rider half across five reversed inputs. A lit target appears on a tower after cooking. A separate constructed test exercises the return climb and final west turn. The elevation, exact ladder bases and exit coordinates are estimates. The intervening route has no replay check.
+**Land’s End, 1560.02–1560.96 s and 1572.37–1574.74 s.** The player moves west with a vertical sausage across alternating holes. The opening trace starts on the high dock. One west input steps onto the roller and eight east inputs roll it west. The last six positions have video checkpoints. A lit target appears on a tower after cooking. A separate constructed test exercises the return climb and final west turn. The elevation, exact ladder bases and exit coordinates are estimates. The intervening route has no replay check.
 
 ### Support changes in the recording
 

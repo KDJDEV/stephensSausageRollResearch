@@ -187,6 +187,5 @@ def testLandsEndClimbs():
     assert g.step("E").pos == (9, 3, 2)
     assert g.step("S").facing == "S"
     assert g.step("E").pos == (10, 3, 3)
-    g.step("N")
     assert g.step("N").pos == b.dockPos
     assert g.step("W").status == "won"

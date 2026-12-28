@@ -29,7 +29,7 @@ def testOpeningSupport():
         assert level.home.status == "playing"
         assert all(not k.sunk for k in level.home.platforms), path
         assemblies += len(level.home.platforms)
-    assert assemblies == 45
+    assert assemblies == 46  # Includes the detachable span in The Decay.
 
 
 @pytest.mark.parametrize(
@@ -173,3 +173,26 @@ def testForkAndItsLoadFallWithPlatform():
     assert g.state.platforms[0].sunk and g.state.looseFork.lost
     assert g.state.status == "lost" and g.state.sausages[1].lost
     g.level.validate(g.state)
+
+
+def testApexLadderDropsWithCube():
+    game = Game(Level.load(campaignPaths()[71]))
+    after = game.replay("EENNNWWNSSS")[-1]
+    cube, = after.platforms
+    assert not cube.sunk
+    assert cube.blocks == ((0, 2, 6),)
+    assert cube.rung == (0, 2, 7)
+    game.level.validate(State.read(after.serialize()))
+
+
+def testBackboneCubeLandsOnForkThenLosesSupport():
+    game = Game(Level.load(campaignPaths()[73]))
+    supported = game.replay("SWW")[-1]
+    ladder, cube = supported.platforms
+    assert ladder.rung == (-4, 1, 2)
+    assert supported.fork == (-2, 1, 0)
+    assert cube.blocks == ((-2, 1, 1),) and not cube.sunk
+    game.level.validate(supported)
+    assert game.step("E").platforms[1].sunk
+    assert game.undo() == supported
+    assert game.reset().platforms[1].blocks == ((-2, 1, 2),)

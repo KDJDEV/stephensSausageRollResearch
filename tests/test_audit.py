@@ -74,7 +74,11 @@ def testFixedLadderLandings():
     for path in paths[16:]:
         level = Level.load(path)
         for (base, direction), top in level.ladders.items():
-            suspended = {(2,0,1), (7,0,1)} if level.data["order"] == 38 else set()
+            suspended = {
+                38: {(2, 0, 1), (7, 0, 1)},
+                48: {(14, 4, 1)},
+                52: {(5, 4, 1)},
+            }.get(level.data["order"], set())
             assert {base, top} <= (level.surfaces | suspended) - level.walls, (path, base, top)
 
 
@@ -127,7 +131,8 @@ def testMovingLadders():
     assert dam.moved(D["E"]).rung == (2, -3, 2)
     ladder, stone = board(74).home.platforms
     assert ladder.rung == (-3, 1, 2) and stone.rung is None
-    assert stone.blocks == ((-1, 1, 0),)
+    assert stone.blocks == ((-2, 1, 2),)
+    assert stone.blocks[0] in ladder.cells
 
 
 def testGodPillarPitch():

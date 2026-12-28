@@ -13,13 +13,13 @@ def add(p, d, scale=1):
     return p[0] + scale * d[0], p[1] + scale * d[1], p[2] + scale * d[2]
 
 
-def point(v):
+def point(v, *, minimum=0):
     if (
         len(v) != 3
         or any(type(x) is not int or abs(x) > 256 for x in v)
-        or not 0 <= v[2] <= 64
+        or not minimum <= v[2] <= 64
     ):
-        raise ValueError("Expected integer [x,y,z] with |x,y| ≤ 256 and 0 ≤ z ≤ 64")
+        raise ValueError(f"Expected integer [x,y,z] with |x,y| ≤ 256 and {minimum} ≤ z ≤ 64")
     return tuple(v)
 
 
@@ -112,9 +112,13 @@ class Deck:
 
     @classmethod
     def read(cls, obj):
-        cells = tuple(map(point, obj["cells"]))
-        blocks = tuple(map(point, obj.get("blocks", [])))
-        hot = tuple(map(point, obj.get("hot", [])))
+        # A rigid island can start below the waterline with its cap exposed.
+        def component(v):
+            return point(v, minimum=-64 if obj.get("rigid") else 0)
+
+        cells = tuple(map(component, obj["cells"]))
+        blocks = tuple(map(component, obj.get("blocks", [])))
+        hot = tuple(map(component, obj.get("hot", [])))
         rigid = obj.get("rigid", False)
         if type(rigid) is not bool or ((blocks or hot) and not rigid):
             raise ValueError("Attachments need a rigid structure")
@@ -134,7 +138,7 @@ class Deck:
             or obj["kind"] not in ("floating", "suspended", "fragile")
         ):
             raise ValueError("Check platform type and footprint")
-        rung = point(obj["rung"]) if obj.get("rung") is not None else None
+        rung = component(obj["rung"]) if obj.get("rung") is not None else None
         if rung is not None and (rung not in cells or obj.get("direction") not in D):
             raise ValueError("A ladder needs a platform cell and outward direction")
         return cls(
@@ -222,6 +226,9 @@ class Blocked(Exception):
 class Level:
     def __init__(self, data):
         self.data = data
+        self.liftHeight = data.get("liftHeight", 0)
+        if type(self.liftHeight) is not int or not 0 <= self.liftHeight <= 64:
+            raise ValueError("Invalid lift height")
         self.gravityDecks = data.get("world") in (6, 7)
         self.name = data["name"]
         if not isinstance(self.name, str) or not self.name.strip():
@@ -264,6 +271,10 @@ class Level:
                 raise ValueError("Blocked or duplicate ladder")
             self.ladders[p, d] = high
             self.ladders[high, add((0, 0, 0), d, -1)] = p
+        self.maxClimb = max(
+            (top[2] - base[2] for (base, _), top in self.ladders.items()),
+            default=0,
+        ) if self.gravityDecks else 0
         self.home = State(
             point(data["player"]["pos"]),
             data["player"]["facing"],
@@ -272,6 +283,18 @@ class Level:
             head=data.get("head"),
             platforms=tuple(map(Deck.read, data.get("platforms", []))),
         )
+        self.dropSpans = frozenset(
+            i for i, obj in enumerate(data.get("platforms", []))
+            if obj.get("dropOneTier") and self.gravityDecks and obj.get("rigid")
+        )
+        self.dropCubes = frozenset(
+            i for i, obj in enumerate(data.get("platforms", [])) if obj.get("canDrop")
+        )
+        for i in self.dropCubes:
+            cube = self.home.platforms[i]
+            if (not self.gravityDecks or not cube.rigid or len(cube.blocks) != 1
+                    or cube.cells != (add(cube.blocks[0], (0, 0, 1)),)):
+                raise ValueError("Only a single solid cube can drop")
         # Older files may still carry the obsolete experimentalSkewer flag.
         # Pinned-thrust behavior is the same on all boards.
         dock = data.get("goal", {}).get("dock", data["player"])
@@ -337,21 +360,30 @@ class Level:
             raise ValueError("Platform count changed")
         deckCells = [p for deck in s.platforms if not deck.sunk for p in deck.cells]
         if len(deckCells) != len(set(deckCells)) or any(
-            self.solid(p) for p in deckCells
+            self.solid(p) for p in deckCells if p[2] >= 0
         ):
             raise ValueError("Platform collision")
         blocked = set()
-        for template, deck in zip(self.home.platforms, s.platforms):
+        for index, (template, deck) in enumerate(zip(self.home.platforms, s.platforms)):
             if deck.rigid or template.rigid:
                 if (
-                    deck.shape()[0] != template.shape()[0]
-                    or template.cells[0][2] != deck.cells[0][2]
+                    template.cells[0][2] < -self.liftHeight
+                    or deck.shape()[0] != template.shape()[0]
+                    or (
+                        deck.cells[0][2] - template.cells[0][2] not in (0, self.liftHeight)
+                        and not (
+                            template.blocks and template.cells[0][2] >= 0
+                            and 0 < deck.cells[0][2] - template.cells[0][2] <= self.maxClimb
+                        )
+                        and not (index in self.dropSpans and deck.cells[0][2] == template.cells[0][2] - 1)
+                        and not (index in self.dropCubes and 0 <= deck.blocks[0][2] < template.blocks[0][2])
+                    )
                 ):
                     raise ValueError("Structure changed shape or elevation")
                 if deck.sunk:
                     continue
                 if any(p in self.surfaces for p in deck.cells) or any(
-                    p in blocked or self.solid(p) for p in deck.blocks
+                    p in blocked or (p[2] >= 0 and self.solid(p)) for p in deck.blocks
                 ):
                     raise ValueError("Structure collision")
                 if s.pos in deck.hot:

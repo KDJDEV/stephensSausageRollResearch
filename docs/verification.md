@@ -58,7 +58,7 @@ In 0.8, `python tools/stress.py` completed 22,000 seeded attempts on each of 71 
 | Rough Field | 561.50–578.533 | 100 | 20 | Offset start, passable north edge, grill access and return |
 | Fallow Earth | 589.60–598.35 | 50 | 18 | Overhang, heat strip, pin and release |
 | Cold Jag, partial crossing | 665.43–667.37 | 10 | 8 | Reverse roll, upper support change, walk across a blocked pair and ladder descent |
-| Land’s End, opening | 1560.02–1560.96 | 5 | 6 | Rider and roller cross staggered gaps |
+| Land’s End, opening | 1560.02–1560.96 | 9 | 6 | Rider and roller cross staggered gaps |
 | Sea Dragon, contact | 1921.96–1922.43 | 1 | 2 | Relative travel of two rollers and an attached grill bank |
 | Wobblecliff, opening | 3162.10–3168.78 | 40 | 13 | Sliding gray arm, axial displacement and the independent far panel |
 

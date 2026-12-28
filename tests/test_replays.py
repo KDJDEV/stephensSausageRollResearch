@@ -111,8 +111,11 @@ def testSadFarm():
 
 def testLandsEnd():
     states = checkExcerpt("lands-end.json")
+    assert states[0].pos == (10, 2, 3) and states[0].riding is None
+    assert states[0].sausages[0].pos == (9, 2, 2)
+    assert [s.pos for s in states[1:4]] == [(9, 2, 3), (8, 2, 3), (7, 2, 1)]
     assert all(
-        s.riding == 0 and s.sausages[0].down == i % 2 for i, s in enumerate(states)
+        s.riding == 0 and s.sausages[0].down == i % 2 for i, s in enumerate(states[1:])
     )
 
 
