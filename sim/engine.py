@@ -238,6 +238,7 @@ class Level:
         self.surfaces = self.grills | frozenset(map(point, data["terrain"]))
         if len(self.surfaces) != len(data["grills"]) + len(data["terrain"]):
             raise ValueError("Duplicate terrain or grill")
+        self.openBelow = frozenset(map(point, data.get("openBelow", [])))
         self.heights = {p[:2]: p[2] for p in self.surfaces}
         if len(self.heights) != len(self.surfaces):
             raise ValueError("Only one terrain surface per column")
@@ -287,6 +288,15 @@ class Level:
             i for i, obj in enumerate(data.get("platforms", []))
             if obj.get("dropOneTier") and self.gravityDecks and obj.get("rigid")
         )
+        self.dropTiers = {
+            i: obj.get("dropTiers", int(i in self.dropSpans))
+            for i, obj in enumerate(data.get("platforms", []))
+        }
+        for i, tiers in self.dropTiers.items():
+            if type(tiers) is not int or not 0 <= tiers <= 64:
+                raise ValueError("Invalid platform drop distance")
+            if tiers and not (self.gravityDecks and self.home.platforms[i].rigid):
+                raise ValueError("Only rigid gravity platforms can drop")
         self.dropCubes = frozenset(
             i for i, obj in enumerate(data.get("platforms", [])) if obj.get("canDrop")
         )
@@ -337,7 +347,7 @@ class Level:
         return cls(json.loads(Path(path).read_text(encoding="utf8")))
 
     def solid(self, p):
-        return self.heights.get(p[:2], -1) > p[2] or p in self.walls
+        return p in self.walls or (self.heights.get(p[:2], -1) > p[2] and p not in self.openBelow)
 
     def validate(self, s, initial=False):
         if s.facing not in D or s.status not in ("playing", "won", "burned", "lost"):
@@ -375,7 +385,7 @@ class Level:
                             template.blocks and template.cells[0][2] >= 0
                             and 0 < deck.cells[0][2] - template.cells[0][2] <= self.maxClimb
                         )
-                        and not (index in self.dropSpans and deck.cells[0][2] == template.cells[0][2] - 1)
+                        and not (0 < template.cells[0][2] - deck.cells[0][2] <= self.dropTiers[index])
                         and not (index in self.dropCubes and 0 <= deck.blocks[0][2] < template.blocks[0][2])
                     )
                 ):

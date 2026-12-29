@@ -127,8 +127,8 @@ def testColdGateWestReturn():
 
 def testMovingLadders():
     dam = board(71).home.platforms[0]
-    assert dam.rung == (1, -3, 2) and dam.direction == "S"
-    assert dam.moved(D["E"]).rung == (2, -3, 2)
+    assert dam.rung == (0, -2, 3) and dam.direction == "S"
+    assert dam.moved(D["E"]).rung == (1, -2, 3)
     ladder, stone = board(74).home.platforms
     assert ladder.rung == (-3, 1, 2) and stone.rung is None
     assert stone.blocks == ((-2, 1, 2),)

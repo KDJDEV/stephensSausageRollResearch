@@ -1,7 +1,9 @@
+import json
+import sys
 from dataclasses import replace
 
 from sim.engine import Level, levelsDir
-from sim.mcts import Heuristic, parallelSearch
+from sim.mcts import Heuristic, bfs, main, parallelSearch, verify
 
 
 def testHeuristicTracksMovingPlatformGrills():
@@ -25,3 +27,61 @@ def testParallelSearchReturnsVerifiedWin():
     assert result["workers"] == 2
     assert result["verified"]
     assert result["actions"]
+
+
+def testBfsReturnsVerifiedShortestRoute():
+    path = levelsDir / "02-southjaunt.json"
+    level = Level.load(path)
+
+    result = bfs(level, maxStates=100_000, maxSeconds=20)
+
+    assert result["optimal"] == 34
+    assert len(result["actions"]) == result["optimal"]
+    assert verify(path, result["actions"])
+
+
+def testRunnerRerunsWhenLoggedRouteFileIsMissing(tmp_path, monkeypatch):
+    path = levelsDir / "02-southjaunt.json"
+    output = tmp_path / "bfs"
+    output.mkdir()
+    log = output / "bfs-seed0.jsonl"
+    previous = dict(
+        world=1,
+        order=2,
+        file=path.name,
+        name="Southjaunt",
+        tas=34,
+        optimal=34,
+        states=29_772,
+    )
+    log.write_text(json.dumps(previous) + "\n")
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "sim.mcts",
+            "--worlds",
+            "1",
+            "--orders",
+            "2",
+            "--mode",
+            "bfs",
+            "--out",
+            str(output),
+        ],
+    )
+
+    main()
+
+    replayPath = output / "bfs-seed0-02-southjaunt.json"
+    replay = json.loads(replayPath.read_text())
+    assert replay["level"] == path.name
+    assert len(replay["actions"]) == 34
+    assert verify(path, replay["actions"])
+    rows = [json.loads(line) for line in log.read_text().splitlines()]
+    assert len(rows) == 1
+    assert rows[0]["actions"] == replay["actions"]
+
+    main()
+
+    assert len(log.read_text().splitlines()) == 1

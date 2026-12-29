@@ -29,7 +29,7 @@ def testOpeningSupport():
         assert level.home.status == "playing"
         assert all(not k.sunk for k in level.home.platforms), path
         assemblies += len(level.home.platforms)
-    assert assemblies == 46  # Includes the detachable span in The Decay.
+    assert assemblies == 47  # Includes both independently moving bridges in Split Face.
 
 
 @pytest.mark.parametrize(

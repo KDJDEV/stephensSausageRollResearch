@@ -30,7 +30,14 @@ def puzzle(demo, timeline, frames):
         start = timeline.rindex("U", 0, anchor) - 1
     end = next(i for i in range(start + 1, len(frames))
                if frames[i] - frames[i - 1] > 90)
-    if timeline.startswith(moves[:end-start], start) and end-start <= len(moves):
+    # The published input totals identify the timed versions of these
+    # three puzzles. The numbered demos contain different solutions.
+    reference = {"2-4": 238, "3-2": 138, "5-7": 189}
+    if demo in reference:
+        if end - start != reference[demo]:
+            raise ValueError(f"Unexpected timing interval for {demo}")
+        moves = timeline[start:end]
+    elif timeline.startswith(moves[:end-start], start) and end-start <= len(moves):
         moves = moves[:end-start]
     else:
         # Match the start of overworld travel without borrowing any inputs.

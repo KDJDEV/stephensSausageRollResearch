@@ -188,50 +188,28 @@ class Motion:
                         raise Blocked("No clearance to turn the stack")
                     self.links[i] = rotated
                 self.links[self.head] = b
-        if not self.loose and self.tip is not None:
-            forkLoad = self.locations().get(add(self.tip, UP))
-            if forkLoad not in (None, self.held, self.head):
-                link = self.links[forkLoad]
-                occupied = self.locations()
-                # A stack transferred from the head stays put as the
-                # fork swings out from under it.
-                if not self.alignedStack(forkLoad) and not any(
-                    self.level.support(p, occupied) or self.deckAt(p)
-                    for p in link.cells()
-                ):
-                    sign = 1 if clockwise else -1
-                    x, y, _ = self.pos
-                    pivot = add(self.pos, UP)
-                    rotatedPoints = [
-                        (x - sign * (p[1] - y), y + sign * (p[0] - x), p[2])
-                        for p in link.cells()
-                    ]
-                    rotated = link.pivot(self.pos, clockwise)
-                    corners = [
-                        tuple(a + b - c for a, b, c in zip(start, end, pivot))
-                        for start, end in zip(link.cells(), rotatedPoints)
-                    ]
-                    blocked = any(
-                        self.level.solid(p)
-                        or self.structureAt(p)
-                        or self.forkAt(p)
-                        or occupied.get(p) not in (None, forkLoad)
-                        for p in (*rotated.cells(), *corners)
-                    ) or any(
-                        (start, corner) in self.level.fences
-                        or (corner, end) in self.level.fences
-                        for start, end, corner in zip(
-                            link.cells(), rotatedPoints, corners
-                        )
-                    )
-                    if blocked:
-                        raise Blocked("Fork load blocks the turn")
-                    self.links[forkLoad] = rotated
         if not self.loose:
             corner = add(self.tip, d)
-            for target, delta in ((corner, d), (add(self.pos, d), reverse(f))):
+            for first, delta in ((True, d), (False, reverse(f))):
+                target = corner if first else add(self.pos, d)
                 self.checkEdge(add(target, reverse(delta)), target)
+                # The corner push stands if the last part of the turn
+                # would push the structure Stephen is standing on.
+                if not first and tuple(self.decks) != self.old.platforms and any(
+                    self.pos in deck.cells and target in deck.blocks for deck in self.decks
+                ):
+                    return
                 if self.level.solid(target):
+                    # Pushing against a fixed post from a floating deck
+                    # drives the deck and its rider in the opposite direction.
+                    raft = next((i for i, deck in enumerate(self.decks)
+                                 if deck.rigid and not deck.sunk and self.pos in deck.cells), None)
+                    if raft is not None:
+                        back = reverse(delta)
+                        dest = add(self.pos, back)
+                        self.push([dest], back, dest, add(target, back), reaction=raft)
+                        self.pos = dest
+                        continue
                     # A post at the end of the arc stops the turn but the
                     # corner has already been swept (HD frames 545–552).
                     # Only a side push with a clear return path can survive.
@@ -240,7 +218,7 @@ class Motion:
                         self.push([self.tip], reverse(d), self.pos, self.tip)
                         return
                     raise Blocked(f"Fork blocked by solid terrain at {target}")
-                self.push([target], delta, self.pos, target, sweeping=target == corner)
+                self.push([target], delta, self.pos, target, sweeping=first)
         self.facing = action
 
     def liftOverhang(self, dest, d):
@@ -445,7 +423,8 @@ class Motion:
             if self.loose and self.loose.pos == add(dest, UP) and not self.loose.lost:
                 self.loose = replace(self.loose, pos=add(self.pos, UP))
             dest = self.pos
-            if self.head is not None:
+            # A load just picked up during recoil already moved with the skewer.
+            if self.head is not None and self.head == self.recoilState.head:
                 self.carryHead(reverse(delta))
             self.settle(set(), self.pos, self.tip)
             self.settleFork()
@@ -564,7 +543,7 @@ class Motion:
         self.settle(set(), self.pos, self.tip)
         self.settleFork()
 
-    def push(self, targets, delta, body, tip, translating=False, rider=None, load=None, sweeping=False):
+    def push(self, targets, delta, body, tip, translating=False, rider=None, load=None, sweeping=False, reaction=None):
         """Collect direct contacts and carried stacks before committing any movement."""
         occupied = self.locations()
         moving = {}
@@ -593,6 +572,14 @@ class Motion:
                 or tops.get(add(p, UP)) == owner
             )
         } if tops else set()
+
+        # A link clamped under the overhangs of two different rafts
+        # connects them until it is pushed independently.
+        clamps = {
+            j: {tops[p] for p in self.links[j].cells()
+                if p in tops and solidParts.get(add(p, UP)) == tops[p]}
+            for j in locked
+        }
 
         def rolls(i):
             return (i not in locked and i not in carried and i != self.held
@@ -635,10 +622,10 @@ class Motion:
                 i = occupied.get(p)
                 if i is None or i == self.held:
                     return self.level.solid(p) or (
-                        p in solidParts and self.pos in self.decks[solidParts[p]].cells
+                        p in solidParts and (self.pos in self.decks[solidParts[p]].cells or self.held not in locked or any(self.level.solid(add(cell, delta)) for cell in self.decks[solidParts[p]].blocks))
                     )
                 return any(
-                    self.level.solid(add(q, delta)) for q in self.links[i].cells()
+                    (self.level.solid(add(q, delta)) or add(q, delta) in solidParts and pinned(add(q, delta))) for q in self.links[i].cells()
                 )
 
             if delta == reverse(f) and any(
@@ -661,6 +648,10 @@ class Motion:
         # The Decay: lift the underside on the skewered link before crossing
         # the lip. A side impact on an unrelated structure is still blocked.
         lifting = set()
+        if translating and delta[2]>0 and self.tip and add(self.tip,UP) in solidParts:
+            owner = solidParts[add(self.tip,UP)]
+            if self.level.dropTiers[owner]:
+                lifting.add(owner)
         if (translating and self.held is not None
                 and 0 < abs(delta[2]) <= self.level.maxClimb):
             contact = {add(p, UP) for p in self.links[self.held].cells()}
@@ -699,10 +690,19 @@ class Motion:
             if deckBelowWater(index) or (delta[2] and index not in lifting):
                 raise Blocked("Cannot lift a floating structure")
             deck = self.decks[index]
-            if self.pos in deck.cells:
+            if self.pos in deck.cells and index != reaction:
                 raise Blocked("Cannot push the deck underfoot")
             previous = shifted.get(index, 0)
             shifted[index] = distance
+            for other, upper in enumerate(self.decks):
+                if other != index and not upper.sunk and any(p in deck.cells for p in upper.blocks):
+                    moveStructure(other, distance)
+            for link, owners in clamps.items():
+                if index in owners and len(owners) > 1 and link not in moving:
+                    schedule(link, distance)
+                    carried.add(link)
+                    for owner in owners:
+                        moveStructure(owner, distance)
             for j in range(previous + 1, distance + 1):
                 for p in deck.cells + deck.blocks:
                     q = add(p, delta, j)
@@ -731,11 +731,11 @@ class Motion:
                 ):
                     continue
                 feet = link.cells()
-                if any(p in deck.cells for p in feet) and all(
-                    not self.level.support(p, occupied)
+                if any(p in deck.cells for p in feet) and (index in lifting and i in locked or all(
+                    (not self.level.support(p, occupied) or occupied.get(add(p, DOWN)) in moving)
                     and tops.get(p, index) in shifted
                     for p in feet
-                ):
+                )):
                     schedule(i, distance)
                     carried.add(i)
             if (
@@ -769,6 +769,8 @@ class Motion:
                     schedule(i)
 
         try:
+            if reaction is not None:
+                moveStructure(reaction)
             for index in lifting:
                 moveStructure(index)
             if translating and not delta[2]:
@@ -824,11 +826,16 @@ class Motion:
             forkLoad = None
             if tip is not None:
                 forkLoad = occupied.get(add(add(tip, delta, -1), UP))
+            counter = set()
             # Propagate support moves from low to high. A stationary support
             # under either end prevents an automatic carry.
             for i in sorted(range(len(self.links)), key=lambda j: self.links[j].pos[2]):
                 b = self.links[i]
-                if not b.pos[2] or b.lost or i in moving or i == self.head:
+                if not b.pos[2] or b.lost or i == self.head:
+                    continue
+                # A neighbor may already have pushed this link one square.
+                # Its own support can still drive it a second square.
+                if i in moving and max(moving.values()) == 1:
                     continue
                 # A shared load may still belong to the stack at the start
                 # of a turn. Let gravity transfer it to the stationary player.
@@ -851,7 +858,7 @@ class Motion:
                 # Translation and rolling are separate. A crosswise rider
                 # travels with the top surface of a roller. Its own cargo
                 # inherits that displacement without another driving roll.
-                if i == forkLoad and (translating or sweeping):
+                if i == forkLoad and (translating or self.recoilState is None):
                     if not translating:
                         # A turning fork slides out from under a shared load.
                         continue
@@ -870,9 +877,17 @@ class Motion:
                             for p in base.cells()
                         )
                         separate = base.axis != b.axis or drivenByFork
+                        # The top of a counter-rotating roller is stationary.
+                        # A parallel stack still rolls together as a column.
+                        if j in counter and separate:
+                            return 0
                         return moving[j] * (2 if j in rotating and separate else 1)
 
                     steps = max(map(travel, bases))
+                    if not steps:
+                        continue
+                    if rotating and b.transverse(delta):
+                        counter.add(i)
                     if not rotating or not b.transverse(delta):
                         carried.add(i)
                 # Cold Jag: a ledge arrests the passenger while the rollers
@@ -898,21 +913,71 @@ class Motion:
                         for p in deck.blocks + deck.cells
                         if add(p, DOWN) in occupied
                     }
-                    if bases and bases.issubset(moving):
-                        # Wobblecliff: a lengthwise shove can slide the roller
-                        # under the sheet Stephen is standing on. There is
-                        # no rolling contact to propel that sheet.
-                        if self.pos in deck.cells and all(
-                            not rolls(j) for j in bases
+                    # A span resting on Stephen follows his head, even
+                    # when the other end touches a faster rolling support.
+                    if self.level.dropTiers[index] and self.pos not in deck.cells:
+                        if sweeping and add(tip, UP) in deck.blocks:
+                            continue
+                        if translating and add(self.pos, UP) in deck.blocks:
+                            moveStructure(index)
+                            gather()
+                            continue
+                    if bases.intersection(locked, moving):
+                        # Two parallel rollers can slide together across a raft
+                        # joint without dragging either deck sideways.
+                        if any(
+                            len(owners) == 2 and index in owners and j in moving and
+                            any(k != j and {tops.get(p) for p in self.links[k].cells()} == owners
+                                for k in moving)
+                            for j, owners in clamps.items()
                         ):
                             continue
-                        if self.held in bases and self.grounded(deck):
+                        group = {index}
+                        for j, owners in clamps.items():
+                            if j not in moving and index in owners:
+                                group.update(owners)
+                        if tops.get(self.pos) in group:
+                            continue
+                        # An axial shove slips past a second support.
+                        if len(bases) > 1 and all(
+                            not self.links[j].transverse(delta) for j in bases if j in moving
+                        ):
+                            continue
+                        if not any(
+                            owners & group and j not in moving and
+                            any(self.level.support(p, set()) for p in self.links[j].cells())
+                            for j, owners in clamps.items()
+                        ):
+                            bases.intersection_update(moving)
+                    if bases and bases.issubset(moving):
+                        if self.pos in deck.cells:
+                            continue
+                        # A link slides lengthwise through a grounded arch.
+                        if self.grounded(deck) and (self.held in bases or all(
+                            j in locked and not self.links[j].transverse(delta) for j in bases
+                        )):
                             continue
                         # A roller can slide under a span braced against land.
                         if (index in self.level.dropSpans and any(
                                 self.level.solid(add(p, delta)) for p in deck.blocks)):
                             continue
-                        drive = max(moving[j] * (2 if rolls(j) else 1) for j in bases)
+                        # A lip immediately behind a roller pushes it along
+                        # with the structure, limiting travel to one square.
+                        def driveDistance(j):
+                            braced = any(add(p, reverse(delta)) in deck.blocks
+                                         for p in self.links[j].cells())
+                            return moving[j] * (2 if rolls(j) and not braced else 1)
+
+                        drive = max(map(driveDistance, bases))
+                        if any(
+                            add(p, delta) in self.level.surfaces for p in deck.cells
+                        ):
+                            continue
+                        # A bank can stop the second step of a rolling span.
+                        if drive == 2 and any(
+                            add(p, delta, 2) in self.level.surfaces for p in deck.blocks
+                        ):
+                            drive = 1
                         moveStructure(index, drive)
                         gather()
             self.continuousHeat = {
@@ -1121,7 +1186,9 @@ class Motion:
                     i in self.level.dropCubes and self.tip is not None
                     and add(self.tip, UP) in k.blocks and self.pos in footing
                 )
-                if on_fork or any(p in footing for p in k.blocks + k.cells):
+                on_head = (self.level.dropTiers[i] > 0 and self.pos in footing
+                           and add(self.pos, UP) in k.blocks)
+                if on_fork or on_head or any(p in footing for p in k.blocks + k.cells):
                     footing.update(k.cells)
                     footing.update(add(p, UP) for p in k.blocks)
                     pending.remove(i)
@@ -1139,9 +1206,12 @@ class Motion:
             home = self.level.home.platforms[i]
             if home.cells[0][2] < 0:
                 continue
-            floor = home.cells[0][2] - int(i in self.level.dropSpans)
+            floor = home.cells[0][2] - self.level.dropTiers[i]
             while i in falling and self.decks[i].cells[0][2] > floor:
                 lower = self.decks[i].moved(DOWN)
+                for k,link in enumerate(self.links):
+                    if not link.lost and any(p in self.decks[i].cells and add(p, UP) in self.decks[i].blocks for p in link.cells()):
+                        self.links[k]=link.moved(DOWN)
                 if any(self.level.solid(p) or p in self.locations()
                        or p in (self.pos, self.tip) or self.forkAt(p)
                        or any(j != i and not other.sunk and p in other.blocks

@@ -187,11 +187,8 @@ def testSweepUnderSharedLoad(head):
     assert turned.sausages[1] == replace(level.home.sausages[1], pos=(5, 3, 0), down=1)
 
 
-@pytest.mark.parametrize(
-    "direction, expected",
-    [("E", Link((-2, 0, 3), "Y", 1)), ("W", Link((-4, 1, 3), "Y", 1))],
-)
-def testTurnRotatesForkSupportedSausage(direction, expected):
+@pytest.mark.parametrize("direction", ["E", "W"])
+def testTurnSlidesForkOutFromUnderSausage(direction):
     level = Level.load(levelsDir / "42-toads-folly.json")
     state = replace(
         level.home,
@@ -206,7 +203,7 @@ def testTurnRotatesForkSupportedSausage(direction, expected):
     level.validate(state)
     turned = level.step(state, direction)
     level.validate(turned)
-    assert turned.sausages[0] == expected
+    assert turned.sausages[0] == Link((-3, 2, 0), "X", 1)
 
 
 @pytest.mark.parametrize("rise, height", [(1, 1), (3, 3), (3, 2)])

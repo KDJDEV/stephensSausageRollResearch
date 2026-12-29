@@ -375,9 +375,9 @@ def parallelSearch(
 
 
 def bfs(level, maxStates=2_000_000, maxSeconds=120.0):
-    """Exhaustive reference: the true minimum move count, if it fits in budget."""
+    """Exhaustive reference: shortest route, if it fits in budget."""
     start = time.perf_counter()
-    seen = {level.home}
+    parents = {level.home: None}
     frontier, depth = [level.home], 0
     while frontier:
         depth += 1
@@ -386,18 +386,28 @@ def bfs(level, maxStates=2_000_000, maxSeconds=120.0):
             for a in actions:
                 after = level.step(s, a)
                 if after.status == "won":
-                    return dict(optimal=depth, states=len(seen))
-                if after.status != "playing" or after in seen:
+                    route = [a]
+                    current = s
+                    while parents[current] is not None:
+                        current, previousAction = parents[current]
+                        route.append(previousAction)
+                    route.reverse()
+                    return dict(
+                        optimal=depth, actions="".join(route), states=len(parents)
+                    )
+                if after.status != "playing" or after in parents:
                     continue
-                seen.add(after)
+                parents[after] = (s, a)
                 following.append(after)
-            if len(seen) >= maxStates or (
+            if len(parents) >= maxStates or (
                 not i % 512 and time.perf_counter() - start > maxSeconds
             ):
                 # Every depth below this one was checked completely.
-                return dict(optimal=None, atLeast=depth, states=len(seen))
+                return dict(
+                    optimal=None, actions=None, atLeast=depth, states=len(parents)
+                )
         frontier = following
-    return dict(optimal=None, unsolvable=True, states=len(seen))
+    return dict(optimal=None, actions=None, unsolvable=True, states=len(parents))
 
 
 def verify(path, sequence):
@@ -453,13 +463,13 @@ def main():
     workerTag = f"-workers{args.workers}" if args.workers > 1 else ""
     runTag = f"{args.mode}-seed{args.seed}{workerTag}"
     log = out / f"{runTag}.jsonl"
-    done = set()
-    if log.exists():  # resume; delete the file to rerun
-        done = {json.loads(x)["file"] for x in log.read_text().splitlines()}
     for world in args.worlds:
         for path in campaignPaths(world):
             order = int(path.name[:2])
-            if path.name in done or (args.orders and order not in args.orders):
+            if args.orders and order not in args.orders:
+                continue
+            replayPath = out / f"{runTag}-{path.stem}.json"
+            if replayPath.exists():
                 continue
             level = Level.load(path)
             if args.mode == "bfs":
@@ -477,23 +487,28 @@ def main():
                 solver = MCTS(level, args.mode, args.seed)
                 result = solver.search(args.max_states, args.seconds)
                 del solver
-            if args.mode != "bfs":
-                if result["actions"]:
-                    result["moves"] = len(result["actions"])
-                    result["verified"] = verify(path, result["actions"])
-                    replay = dict(level=path.name, actions=result["actions"])
-                    (out / f"{runTag}-{path.stem}.json").write_text(json.dumps(replay))
-                elif result["partial"]:  # closest approach, not a solution
-                    replay = dict(
-                        level=path.name,
-                        actions=result["partial"],
-                        cooked=result["bestCooked"],
-                    )
-                    name = f"{runTag}-{path.stem}-partial.json"
-                    (out / name).write_text(json.dumps(replay))
+            if result.get("actions"):
+                result["moves"] = len(result["actions"])
+                result["verified"] = verify(path, result["actions"])
+                replay = dict(level=path.name, actions=result["actions"])
+                replayPath.write_text(json.dumps(replay))
+            elif args.mode != "bfs" and result["partial"]:  # closest approach, not a solution
+                replay = dict(
+                    level=path.name,
+                    actions=result["partial"],
+                    cooked=result["bestCooked"],
+                )
+                name = f"{runTag}-{path.stem}-partial.json"
+                (out / name).write_text(json.dumps(replay))
             row = dict(world=world, order=order, file=path.name, name=level.name, tas=tasInputs.get(level.name), **result)
-            with log.open("a") as f:
-                f.write(json.dumps(row) + "\n")
+            rows = []
+            if log.exists():
+                for line in log.read_text().splitlines():
+                    previous = json.loads(line)
+                    if previous.get("file") != path.name:
+                        rows.append(previous)
+            rows.append(row)
+            log.write_text("\n".join(json.dumps(item) for item in rows) + "\n")
             brief = {k: v for k, v in row.items() if k not in ("actions", "partial", "pruned", "file")}
             print(brief, flush=True)
             gc.collect()

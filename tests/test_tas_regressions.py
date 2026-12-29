@@ -8,7 +8,7 @@ from sim.engine import Level, levelsDir
 paths = {int(path.name[:2]): path for path in campaignPaths()}
 
 
-@pytest.mark.parametrize("number", [29, 32, 36, 39, 42, 45, 47, 48, 49, 51, 53, 54, 55, 56, 62, 65, 66])
+@pytest.mark.parametrize("number", [20, 28, 29, 30, 32, 36, 38, 39, 41, 42, 45, 47, 48, 49, 51, 53, 54, 55, 56, 57, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71])
 def test_tas_win(number):
     path = paths[number]
     replay = levelsDir.parent / "results" / "tas_results" / ("tas-" + path.name)
