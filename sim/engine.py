@@ -32,6 +32,11 @@ class Link:
     lost: bool = False
 
     def cells(self):
+        x, y, z = self.pos
+        if self.axis == "X":
+            return self.pos, (x + 1, y, z)
+        if self.axis == "Y":
+            return self.pos, (x, y + 1, z)
         return self.pos, add(self.pos, axes[self.axis])
 
     def transverse(self, d):

@@ -8,7 +8,7 @@ UP = (0, 0, 1)
 
 
 def reverse(v):
-    return tuple(-x for x in v)
+    return -v[0], -v[1], -v[2]
 
 
 class Motion:
@@ -35,7 +35,19 @@ class Motion:
         return self.loose is not None and not self.loose.lost and self.loose.pos == p
 
     def locations(self):
-        return {p: i for i, b in enumerate(self.links) if not b.lost for p in b.cells()}
+        occupied = {}
+        for i, link in enumerate(self.links):
+            if link.lost:
+                continue
+            x, y, z = link.pos
+            occupied[link.pos] = i
+            if link.axis == "X":
+                occupied[(x + 1, y, z)] = i
+            elif link.axis == "Y":
+                occupied[(x, y + 1, z)] = i
+            else:
+                occupied[link.cells()[1]] = i
+        return occupied
 
     def deckAt(self, p):
         return any(not k.sunk and p in k.cells for k in self.decks)
@@ -323,12 +335,13 @@ class Motion:
             self.checkEdge(self.tip, add(dest, f))
         forkLoad = None
         if not self.loose and self.tip is not None:
-            forkLoad = self.locations().get(add(self.tip, UP))
+            occupied = self.locations()
+            forkLoad = occupied.get(add(self.tip, UP))
             if forkLoad in (self.held, self.head):
                 forkLoad = None
             # On ascent, carry a fork-contact load even when its far half rests on a ledge.
             elif forkLoad is not None and not ascendingLadder and any(
-                self.supported(p, self.locations())
+                self.supported(p, occupied)
                 for p in self.links[forkLoad].cells()
             ):
                 forkLoad = None
@@ -457,9 +470,10 @@ class Motion:
         if not self.supported(self.pos, taken) and self.status != "lost":
             raise Blocked(f"No footing for the player at {self.pos}")
 
-    def alignedStack(self, i):
+    def alignedStack(self, i, occupied=None):
         """Links directly above i with both halves resting on the link below."""
-        occupied = self.locations()
+        if occupied is None:
+            occupied = self.locations()
         stack = []
         while True:
             link = self.links[i]
@@ -471,10 +485,10 @@ class Motion:
 
     def moveLink(self, i, delta):
         # Check the whole load before committing a lift or descent.
+        cells = self.locations()
         group = [i]
         if i == self.head:
-            group.extend(self.alignedStack(i))
-        cells = self.locations()
+            group.extend(self.alignedStack(i, cells))
         for j in group:
             for cell in self.links[j].cells():
                 p = add(cell, delta)
