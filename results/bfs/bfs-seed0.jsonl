@@ -1,4 +1,3 @@
-{"world": 1, "order": 1, "file": "01-lachrymose-head.json", "name": "Lachrymose Head", "tas": 68, "optimal": null, "actions": null, "atLeast": 43, "states": 300000}
 {"world": 1, "order": 2, "file": "02-southjaunt.json", "name": "Southjaunt", "tas": 34, "optimal": 34, "actions": "NSWWSSSSEEEESNNENNEWWNNWNSWWSEENNE", "states": 29772, "moves": 34, "verified": true}
 {"world": 1, "order": 3, "file": "03-infants-break.json", "name": "Infant's Break", "tas": 32, "optimal": 30, "actions": "SNWWNNENSWSEEESWWNNESSEESSWWWE", "states": 5310, "moves": 30, "verified": true}
 {"world": 1, "order": 4, "file": "04-comely-hearth.json", "name": "Comely Hearth", "tas": 72, "optimal": 51, "actions": "WWSWNEEESEWWNSSWSSWESENEWNNNNWEESNWNEEESEWNSESEWNSW", "states": 15530, "moves": 51, "verified": true}
@@ -9,8 +8,9 @@
 {"world": 1, "order": 9, "file": "09-happy-pool.json", "name": "Happy Pool", "tas": 54, "optimal": 54, "actions": "NNNEESNWEENEEENSESWNNEWWWWNSESNEEEEENSSSSEWNWNSEWWWWSN", "states": 2669, "moves": 54, "verified": true}
 {"world": 1, "order": 10, "file": "10-maidens-walk.json", "name": "Maiden's Walk", "tas": 32, "optimal": 30, "actions": "NNWNEWSSSSWWNEENNNWESEENEWNWNS", "states": 2304, "moves": 30, "verified": true}
 {"world": 1, "order": 11, "file": "11-fiery-jut.json", "name": "Fiery Jut", "tas": 25, "optimal": 25, "actions": "WSEWSWESNNENWSSSEWWWNWEES", "states": 1710, "moves": 25, "verified": true}
-{"world": 1, "order": 12, "file": "12-merchants-elegy.json", "name": "Merchant's Elegy", "tas": 56, "optimal": null, "actions": null, "atLeast": 39, "states": 300001}
 {"world": 1, "order": 13, "file": "13-seafinger.json", "name": "Seafinger", "tas": 18, "optimal": 18, "actions": "ESSWWNNWSEENEWNWEN", "states": 158, "moves": 18, "verified": true}
-{"world": 1, "order": 14, "file": "14-the-clover.json", "name": "The Clover", "tas": 62, "optimal": null, "actions": null, "atLeast": 57, "states": 300001}
-{"world": 1, "order": 15, "file": "15-inlet-shore.json", "name": "Inlet Shore", "tas": 56, "optimal": null, "actions": null, "atLeast": 37, "states": 300000}
 {"world": 1, "order": 16, "file": "16-the-anchorage.json", "name": "The Anchorage", "tas": 112, "optimal": 112, "actions": "NNNEWWWWSSWNESNEEEEENSSSEWWWSWNEEEENNNNEWWWWWNWWSSSNEESEESSNEEEEENSSSWWWWEEENNNNEWWWWWWSSSNEEEEEEENSSSWWWWWEEEEN", "states": 24367, "moves": 112, "verified": true}
+{"world": 1, "order": 1, "file": "01-lachrymose-head.json", "name": "Lachrymose Head", "tas": 68, "optimal": null, "actions": null, "atLeast": 62, "states": 1000001}
+{"world": 1, "order": 12, "file": "12-merchants-elegy.json", "name": "Merchant's Elegy", "tas": 56, "optimal": 46, "actions": "SWEEENNNNEESEWNSESSWWNNNEESWWWSEENSSSEWSWWSNWN", "states": 439238, "moves": 46, "verified": true}
+{"world": 1, "order": 14, "file": "14-the-clover.json", "name": "The Clover", "tas": 62, "optimal": 62, "actions": "EEESSSSWNNNEEEESNNENNNEWNWWSEWNWSEEEENSSESENSWNSEWWNWNEWSNEWWW", "states": 441830, "moves": 62, "verified": true}
+{"world": 1, "order": 15, "file": "15-inlet-shore.json", "name": "Inlet Shore", "tas": 56, "optimal": 44, "actions": "EESSSWWNWEENNNNEESEWNSESSEWSSWWNEEENNNNEWWNS", "states": 574249, "moves": 44, "verified": true}

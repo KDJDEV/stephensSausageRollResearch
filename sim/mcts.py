@@ -377,6 +377,7 @@ def parallelSearch(
 def bfs(level, maxStates=2_000_000, maxSeconds=120.0):
     """Exhaustive reference: shortest route, if it fits in budget."""
     start = time.perf_counter()
+    lastReport = 0.0
     parents = {level.home: None}
     frontier, depth = [level.home], 0
     while frontier:
@@ -393,21 +394,49 @@ def bfs(level, maxStates=2_000_000, maxSeconds=120.0):
                         route.append(previousAction)
                     route.reverse()
                     return dict(
-                        optimal=depth, actions="".join(route), states=len(parents)
+                        optimal=depth,
+                        actions="".join(route),
+                        states=len(parents),
+                        seconds=round(time.perf_counter() - start, 2),
                     )
                 if after.status != "playing" or after in parents:
                     continue
                 parents[after] = (s, a)
                 following.append(after)
-            if len(parents) >= maxStates or (
-                not i % 512 and time.perf_counter() - start > maxSeconds
-            ):
+            if len(parents) >= maxStates:
                 # Every depth below this one was checked completely.
                 return dict(
-                    optimal=None, actions=None, atLeast=depth, states=len(parents)
+                    optimal=None,
+                    actions=None,
+                    atLeast=depth,
+                    states=len(parents),
+                    seconds=round(time.perf_counter() - start, 2),
                 )
+            if not i % 512:
+                elapsed = time.perf_counter() - start
+                if elapsed - lastReport >= 10.0:
+                    print(
+                        f"  {level.name}: depth {depth}, {len(parents):,} states, "
+                        f"{len(frontier):,} in frontier, {elapsed:.1f}s",
+                        flush=True,
+                    )
+                    lastReport = elapsed
+                if elapsed > maxSeconds:
+                    return dict(
+                        optimal=None,
+                        actions=None,
+                        atLeast=depth,
+                        states=len(parents),
+                        seconds=round(elapsed, 2),
+                    )
         frontier = following
-    return dict(optimal=None, actions=None, unsolvable=True, states=len(parents))
+    return dict(
+        optimal=None,
+        actions=None,
+        unsolvable=True,
+        states=len(parents),
+        seconds=round(time.perf_counter() - start, 2),
+    )
 
 
 def verify(path, sequence):
@@ -490,13 +519,18 @@ def main():
             if result.get("actions"):
                 result["moves"] = len(result["actions"])
                 result["verified"] = verify(path, result["actions"])
-                replay = dict(level=path.name, actions=result["actions"])
+                replay = dict(
+                    level=path.name,
+                    actions=result["actions"],
+                    seconds=result["seconds"],
+                )
                 replayPath.write_text(json.dumps(replay))
             elif args.mode != "bfs" and result["partial"]:  # closest approach, not a solution
                 replay = dict(
                     level=path.name,
                     actions=result["partial"],
                     cooked=result["bestCooked"],
+                    seconds=result["seconds"],
                 )
                 name = f"{runTag}-{path.stem}-partial.json"
                 (out / name).write_text(json.dumps(replay))

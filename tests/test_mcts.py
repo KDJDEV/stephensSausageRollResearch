@@ -3,6 +3,7 @@ import sys
 from dataclasses import replace
 
 from sim.engine import Level, levelsDir
+import sim.mcts as mcts
 from sim.mcts import Heuristic, bfs, main, parallelSearch, verify
 
 
@@ -37,7 +38,19 @@ def testBfsReturnsVerifiedShortestRoute():
 
     assert result["optimal"] == 34
     assert len(result["actions"]) == result["optimal"]
+    assert result["seconds"] >= 0
     assert verify(path, result["actions"])
+
+
+def testBfsReportsProgressAndElapsedTime(monkeypatch, capsys):
+    clock = iter([0.0])
+    monkeypatch.setattr(mcts.time, "perf_counter", lambda: next(clock, 11.0))
+    level = Level.load(levelsDir / "02-southjaunt.json")
+
+    result = bfs(level, maxStates=100_000, maxSeconds=20)
+
+    assert result["seconds"] == 11.0
+    assert "depth 1" in capsys.readouterr().out
 
 
 def testRunnerRerunsWhenLoggedRouteFileIsMissing(tmp_path, monkeypatch):
@@ -77,10 +90,12 @@ def testRunnerRerunsWhenLoggedRouteFileIsMissing(tmp_path, monkeypatch):
     replay = json.loads(replayPath.read_text())
     assert replay["level"] == path.name
     assert len(replay["actions"]) == 34
+    assert replay["seconds"] >= 0
     assert verify(path, replay["actions"])
     rows = [json.loads(line) for line in log.read_text().splitlines()]
     assert len(rows) == 1
     assert rows[0]["actions"] == replay["actions"]
+    assert rows[0]["seconds"] == replay["seconds"]
 
     main()
 

@@ -208,7 +208,7 @@ Open [notebooks/kaggle_rl_progression.ipynb](notebooks/kaggle_rl_progression.ipy
 
 For example, run `python -m sim.mcts --worlds 1 2 --mode guided --workers 4` for parallel MCTS from a terminal. Each worker explores an independent tree with a different seed; the first verified win asks the other workers to stop. Per-worker budgets apply, and separate log files are kept for each worker count.
 
-Use `--mode bfs` for breadth-first search. By default, output is under `results/mcts_results`; `--out` selects another folder (for example, `--out results/bfs` puts the log at `results/bfs/bfs-seed0.jsonl`). A found route is included in the JSONL result and saved as a per-level replay JSON file. Resume skips a level only when that route file exists, so missing routes are regenerated even if the JSONL log already has a row for the level; regenerated results replace the old log row rather than duplicate it.
+Use `--mode bfs` for breadth-first search. It prints progress every 10 seconds with the current depth, state count and frontier size. Elapsed seconds are recorded in both the JSONL result and any saved replay JSON file. By default, output is under `results/mcts_results`; `--out` selects another folder (for example, `--out results/bfs` puts the log at `results/bfs/bfs-seed0.jsonl`). A found route is included in the JSONL result and saved as a per-level replay JSON file. Resume skips a level only when that route file exists, so missing routes are regenerated even if the JSONL log already has a row for the level; regenerated results replace the old log row rather than duplicate it.
 
 ```python
 from sim.engine import Level, Game, levelsDir
