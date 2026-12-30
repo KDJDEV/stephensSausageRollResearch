@@ -112,3 +112,19 @@ def testDecaySteppedSpan():
     assert released.sausages[2].pos == (3, -4, 0)
     assert released.platforms[1].sunk
     level.validate(released)
+
+
+def testDamStartsInChannelAndLiftsWithFork():
+    game = Game(board(71))
+    gate = game.state.platforms[0]
+    assert (1, -3, -1) in gate.blocks
+    assert (1, -3, 0) in gate.cells
+    assert (1, -3) not in game.level.heights
+    assert game.state.sausages[0].pos == (1, -3, 0)
+    before, lifted, landed = game.replay("EWNNNWS")[-3:]
+    assert before.platforms[0] == gate
+    assert lifted.platforms[0] == gate.moved((-1, 0, 1))
+    assert lifted.sausages[0].pos == (0, -3, 1)
+    assert landed.platforms[0] == gate.moved((-1, 1, 1))
+    assert landed.sausages[0].pos == (0, -2, 1)
+    assert game.step("S").platforms[0] == landed.platforms[0]

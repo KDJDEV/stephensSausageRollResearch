@@ -109,6 +109,27 @@ class Deck:
     rigid: bool = False
     blocks: tuple = ()
     hot: tuple = ()
+    ladderFaces: tuple = ()
+
+    def ladders(self):
+        """Yield each ladder's top cell and outward direction."""
+        if self.rung:
+            yield self.rung, self.direction
+        for direction in self.ladderFaces:
+            for high in self.cells:
+                # Only the ends of a face carry ladders.
+                dx, dy, _ = D[direction]
+                if (add(high, D[direction]) not in self.cells
+                        and (add(high, (dy, -dx, 0)) not in self.cells
+                             or add(high, (-dy, dx, 0)) not in self.cells)):
+                    yield high, direction
+
+    def ladderBase(self, high, direction):
+        down = (0, 0, -1)
+        bottom = add(high, down)
+        while add(bottom, down) in self.blocks:
+            bottom = add(bottom, down)
+        return add(bottom, D[direction])
 
     def shape(self):
         # Translation-invariant signature, including attachments.
@@ -143,6 +164,10 @@ class Deck:
             or obj["kind"] not in ("floating", "suspended", "fragile")
         ):
             raise ValueError("Check platform type and footprint")
+        faces = tuple(obj.get("ladderFaces", ()))
+        if faces and (not rigid or obj.get("rung") is not None
+                      or any(f not in D for f in faces) or len(set(faces)) != len(faces)):
+            raise ValueError("Invalid ladder faces on rigid platform")
         rung = component(obj["rung"]) if obj.get("rung") is not None else None
         if rung is not None and (rung not in cells or obj.get("direction") not in D):
             raise ValueError("A ladder needs a platform cell and outward direction")
@@ -155,6 +180,7 @@ class Deck:
             rigid,
             blocks,
             hot,
+            faces,
         )
 
     def moved(self, d):
@@ -248,7 +274,7 @@ class Level:
         if len(self.heights) != len(self.surfaces):
             raise ValueError("Only one terrain surface per column")
         if self.walls & self.grills or any(
-            self.heights.get(p[:2], -1) > p[2] for p in self.walls
+            self.heights.get(p[:2], p[2]) > p[2] for p in self.walls
         ):
             raise ValueError("Wall inside a grill or solid terrain")
         # A fence blocks traversal of either side of one edge, leaving both tiles usable.
@@ -281,6 +307,10 @@ class Level:
             (top[2] - base[2] for (base, _), top in self.ladders.items()),
             default=0,
         ) if self.gravityDecks else 0
+        # An already raised hull can be carried up another ladder on the head.
+        self.maxDeckHeight = self.maxClimb + max(
+            (p[2] for p, _ in self.ladders), default=0
+        )
         self.home = State(
             point(data["player"]["pos"]),
             data["player"]["facing"],
@@ -288,6 +318,12 @@ class Level:
             looseFork=Fork.read(data.get("looseFork")),
             head=data.get("head"),
             platforms=tuple(map(Deck.read, data.get("platforms", []))),
+        )
+        # Each portable ladder can add its full rise to a stack.
+        self.maxDeckHeight += sum(
+            max((top[2] - deck.ladderBase(top, face)[2]
+                 for top, face in deck.ladders()), default=0)
+            for deck in self.home.platforms
         )
         self.dropSpans = frozenset(
             i for i, obj in enumerate(data.get("platforms", []))
@@ -352,7 +388,7 @@ class Level:
         return cls(json.loads(Path(path).read_text(encoding="utf8")))
 
     def solid(self, p):
-        return p in self.walls or (self.heights.get(p[:2], -1) > p[2] and p not in self.openBelow)
+        return p in self.walls or (self.heights.get(p[:2], p[2]) > p[2] and p not in self.openBelow)
 
     def validate(self, s, initial=False):
         if s.facing not in D or s.status not in ("playing", "won", "burned", "lost"):
@@ -388,7 +424,7 @@ class Level:
                         deck.cells[0][2] - template.cells[0][2] not in (0, self.liftHeight)
                         and not (
                             template.blocks and template.cells[0][2] >= 0
-                            and 0 < deck.cells[0][2] - template.cells[0][2] <= self.maxClimb
+                            and 0 < deck.cells[0][2] - template.cells[0][2] <= self.maxDeckHeight
                         )
                         and not (0 < template.cells[0][2] - deck.cells[0][2] <= self.dropTiers[index])
                         and not (index in self.dropCubes and 0 <= deck.blocks[0][2] < template.blocks[0][2])

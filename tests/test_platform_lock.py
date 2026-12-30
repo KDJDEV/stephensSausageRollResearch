@@ -40,9 +40,12 @@ def testWithoutLowerDeckRolls():
 
 def testTreeSlidesBeforeLosingBankSupport():
     game = Game(Level.load(levelsDir.parent/"drafts/79-obscene-gesture.json"))
-    start = game.replay("NNNEWSW")[-1]
-    slide = game.step("N")
-    assert slide.platforms[0] == start.platforms[0].moved(D["N"])
-    assert slide.sausages[0] == start.sausages[0].moved(D["N"],False)
-    assert game.step("N").platforms[0].sunk
-    assert game.undo() == slide
+    start = game.replay("NNNNEWWN")[-1]
+    slide = game.step("S")
+    assert slide.platforms[0] == start.platforms[0].moved(D["S"])
+    assert slide.sausages[0] == start.sausages[0].moved(D["S"], False)
+    for action in "SESW":
+        supported = game.step(action)
+    assert not supported.platforms[0].sunk
+    assert game.step("W").platforms[0].sunk
+    assert game.undo() == supported

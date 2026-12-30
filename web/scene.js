@@ -278,6 +278,24 @@ function makeLink(b){
  return g
 }
 let forkMesh,deckMeshes
+function* deckLadders(deck){
+ const attachments=deck.rung?[[deck.rung,deck.direction]]:[]
+ for(const face of deck.ladderFaces||[]){
+  const [dx,dy]=dirs[face]
+  for(const high of deck.cells){
+   const [x,y,z]=high
+   const hasCell=(a,b)=>deck.cells.some(([u,v,w])=>u===x+a&&v===y+b&&w===z)
+   if(!hasCell(dx,dy)&&(!hasCell(dy,-dx)||!hasCell(-dy,dx)))
+    attachments.push([high,face])
+  }
+ }
+ for(const [high,face] of attachments){
+  const [dx,dy]=dirs[face], [x,y,z]=high
+  let bottom=z-1
+  while(deck.blocks?.some(([u,v,w])=>u===x&&v===y&&w===bottom-1))bottom--
+  yield {high,face,low:[x+dx,y+dy,bottom]}
+ }
+}
 function makeDeck(deck){
  let g=group(actors),wood={floating:0xc67d41,fragile:0xab503b,suspended:0x8b694c}[deck.kind]
  if(!deck.rigid&&level.structures==='tables'&&deck.cells.length>1){
@@ -291,7 +309,7 @@ function makeDeck(deck){
   wood=table?0xbf7540:level.liftHeight?0xe7e1ef:0x379799
   for(let [x,y,z] of deck.blocks){
    if(table){
-    const leg=z===0, w=leg?.62:.985
+    const leg=z===deck.cells[0][2]-2, w=leg?.62:.985
     box(g,leg?0x79412d:0x945330,x,z+.47,y,w,.97,w,.055)
     for(let h of [.12,.8])box(g,0xbd7343,x,z+h,y,w+.015,.082,w+.015,.01)
     continue
@@ -313,11 +331,11 @@ function makeDeck(deck){
    if(span<=14)for(let i of [-1,1])oval(g,0x614535,x+i*.385,z+.035,y+j*.322,.028,.01,.028)
   }
  }
- if(deck.rung){
-  let [x,y,z]=deck.rung,r=group(g,x,z-1,y)
-  r.rotation.y=yaw(deck.direction)
-  for(let i of [-1,1])box(r,0x783921,.54,.53,i*.28,.09,1.1,.08,.015)
-  for(let i=0;i<5;i++)box(r,0xf2be63,.58,.13+i*.21,0,.085,.065,.56,.01)
+ for(const {high,face,low} of deckLadders(deck)){
+  const [x,y,z]=high,r=group(g,x,low[2],y),rise=z-low[2]
+  r.rotation.y=yaw(face)
+  for(let i of [-1,1])box(r,0x783921,.54,rise/2,i*.28,.09,rise,.08,.015)
+  for(let i=0;i<5*rise;i++)box(r,0xf2be63,.58,.1+i*.2,0,.085,.065,.56,.01)
  }
  return g
 }
@@ -355,11 +373,11 @@ function ladderMove(from,to,key,platforms){
   if(result)return result
  }
  for(const deck of platforms||[]){
-  if(!deck.rung||!deck.direction)continue
-  const [dx,dy]=dirs[deck.direction],high=deck.rung
-  const low=[high[0]+dx,high[1]+dy,high[2]-1]
-  const result=match(low,high,opposite[deck.direction])
-  if(result)return result
+  if(deck.sunk)continue
+  for(const {high,low,face} of deckLadders(deck)){
+   const result=match(low,high,opposite[face])
+   if(result)return result
+  }
  }
 }
 function ladderPoint(from,to,climb,progress){

@@ -122,6 +122,7 @@ class GrillEnv(gym.Env):
             a[n + 1, :6] = [9, *s.sausages[s.head].pos, 0, s.head + 1]
         n += 2
         for index, platform in enumerate(s.platforms):
+            ladders = dict(platform.ladders())
             for point in platform.cells:
                 a[n, :6] = [
                     10,
@@ -131,8 +132,8 @@ class GrillEnv(gym.Env):
                 ]
                 a[n, 6:8] = [platform.rigid, point in platform.hot]
                 a[n, 10] = platform.sunk
-                if point == platform.rung:
-                    a[n, 11] = directions.index(platform.direction) + 1
+                if point in ladders:
+                    a[n, 11] = directions.index(ladders[point]) + 1
                 n += 1
             for point in platform.blocks:
                 a[n, :6] = [13, *point, 0, index + 1]

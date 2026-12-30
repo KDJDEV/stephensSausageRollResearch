@@ -78,12 +78,13 @@ def testFixedLadderLandings():
                 38: {(2, 0, 1), (7, 0, 1)},
                 48: {(14, 4, 1)},
                 52: {(5, 4, 1)},
+                72: {(0, 9, 1)},
             }.get(level.data["order"], set())
             assert {base, top} <= (level.surfaces | suspended) - level.walls, (path, base, top)
 
 
 @pytest.mark.parametrize(
-    "n,count", [(62, 4), (67, 3), (74, 3), (79, 2), (80, 4), (82, 4), (85, 4)]
+    "n,count", [(62, 4), (67, 3), (74, 3), (79, 2), (80, 4), (82, 3), (85, 4)]
 )
 def testLaterReveals(n, count):
     assert len(board(n).home.sausages) == count
@@ -127,11 +128,11 @@ def testColdGateWestReturn():
 
 def testMovingLadders():
     dam = board(71).home.platforms[0]
-    assert dam.rung == (0, -2, 3) and dam.direction == "S"
-    assert dam.moved(D["E"]).rung == (1, -2, 3)
+    assert dam.rung == (1, -3, 2) and dam.direction == "S"
+    assert dam.moved(D["E"]).rung == (2, -3, 2)
     ladder, stone = board(74).home.platforms
-    assert ladder.rung == (-3, 1, 2) and stone.rung is None
-    assert stone.blocks == ((-2, 1, 2),)
+    assert ladder.rung == (-3, 1, 3) and stone.rung is None
+    assert stone.blocks == ((-2, 1, 3),)
     assert stone.blocks[0] in ladder.cells
 
 
@@ -159,39 +160,83 @@ def testTreeCrossing():
     # Exercise a free roller in an open-bottom variant. The draft itself
     # has a floor at the contact point and now slides just one square.
     data = board(79).data
-    data["platforms"][0]["cells"].remove([-3,-4,0])
+    data["platforms"][0]["cells"].remove([-3, -3, 0])
+    data["platforms"][0]["blocks"].remove([-3, -3, -1])
     game = Game(Level(data))
-    for action in "NNNEWSWNWWWWNNNNEEEE":
+    for action in "NNNNWWWS":
         before = game.state
         after = game.step(action)
         assert after != before and after.status == "playing"
-        assert not after.platforms[0].sunk
+        assert after.platforms[0].sunk == (action == "S")
         game.level.validate(after)
-    assert after.pos == (-2, -7, 0)
-    assert after.platforms[0] == game.level.home.platforms[0].moved((0, -2, 0))
+    assert after.pos == (-2, -4, 0)
+    assert after.platforms[0] == replace(game.level.home.platforms[0].moved((0, 2, 0)), sunk=True)
 
 
 def testWobblecliffContacts():
     level = board(84)
     states = list(run(root / "replays/wobblecliff.json"))
-    base, arm, panel = level.home.platforms
-    assert set(base.cells) & set(arm.blocks) == {(3, -1, 1)}
+    base, arm, panel, grill = level.home.platforms
+    assert set(base.cells) & set(arm.blocks) == {(3, -1, 2)}
     assert len(states) == 41
     for index, s in enumerate(states):
         level.validate(s)
         assert State.read(s.serialize()) == s
-        assert s.platforms[0] == base
-        assert s.platforms[1] == (arm.moved(D["W"]) if 10 <= index < 22 else arm)
-        displacement = 0 if index < 34 else 1 if index == 34 else 2
-        assert s.platforms[2] == panel.moved((-displacement, 0, 0))
-        assert s.sausages[0].pos == ((-1, 0, 0) if index < 10 else (-2, 0, 0))
+        drop = -int(index >= 2)
+        west = -int(index >= 19)
+        assert s.platforms[0] == base.moved((west, 0, drop))
+        assert s.platforms[1] == arm.moved((-int(11 <= index < 23), 0, drop))
+        displacement = int(index >= 34) + int(index >= 35)
+        assert s.platforms[2] == panel.moved((west - displacement, 0, drop))
+        assert s.platforms[3] == grill.moved((west, 0, drop))
+        assert s.sausages[0].pos == ((-1, 0, 0) if index < 11 else (-2, 0, 0))
         assert s.sausages[0].down == 0
 
 
 def testSolidOverlapRemainsInvalid():
     level = board(84)
-    base, arm, panel = level.home.platforms
+    base, arm, panel, grill = level.home.platforms
     # Translate the high panel until its solid base penetrates the gray arm.
-    broken = replace(level.home, platforms=(base, arm, panel.moved((0, 3, 0))))
+    broken = replace(level.home, platforms=(base, arm, panel.moved((0, 3, 0)), grill))
     with pytest.raises(ValueError, match="collision"):
         level.validate(broken)
+
+
+def testGodPillarLadderFaces():
+    level = board(86)
+    for deck in level.home.platforms:
+        x, y, z = deck.cells[0]
+        for offset in [(0, 0, 0), (2, -3, 6)]:
+            moved = deck.moved(offset)
+            expected = {
+                ((x + col + offset[0], y + row + offset[1], z + offset[2]), face)
+                for col in (0, 2) for row, face in [(0, "N"), (2, "S")]
+            }
+            assert set(moved.ladders()) == expected
+            for top, face in expected:
+                low = moved.ladderBase(top, face)
+                assert top[2] - low[2] == 2
+    assert State.read(level.home.serialize()) == level.home
+
+
+@pytest.mark.parametrize("face,action", [("N", "S"), ("S", "N")])
+@pytest.mark.parametrize("column", [0, 1, 2])
+def testGodPillarClimbBothWays(face, action, column):
+    level = board(86)
+    deck = level.home.platforms[0]
+    top = (-8 + column, -2 if face == "N" else 0, 2)
+    low = deck.ladderBase(top, face)
+    # Even from a roller, the middle opening has no ladder.
+    links = level.home.sausages
+    if column == 1:
+        roller = replace(links[0], axis="X", pos=(low[0], low[1], 0))
+        links = (roller,) + links[1:]
+    start = replace(level.home, pos=low, facing="W", sausages=links)
+    level.validate(start)
+    climbed = level.step(start, action)
+    if column == 1:
+        assert climbed.pos == low
+        return
+    assert climbed.pos == top
+    level.validate(climbed)
+    assert level.step(climbed, face) == start

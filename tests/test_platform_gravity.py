@@ -29,11 +29,11 @@ def testOpeningSupport():
         assert level.home.status == "playing"
         assert all(not k.sunk for k in level.home.platforms), path
         assemblies += len(level.home.platforms)
-    assert assemblies == 47  # Includes both independently moving bridges in Split Face.
+    assert assemblies == 49  # Includes the movable grill in Wobblecliff.
 
 
 @pytest.mark.parametrize(
-    "number,keys", [(60, "NNWW"), (75, "NNNNW"), (83, "S"), (86, "SEWWWWWWNWWWSENEWNW")]
+    "number,keys", [(60, "NNWW"), (75, "WWSNN"), (83, "NESSWWNNE"), (86, "SEWWWWWNW" + "WSENW" * 4)]
 )
 def testLastSupport(number, keys):
     g = Game(Level.load(campaignPaths()[number - 1]))
@@ -177,11 +177,11 @@ def testForkAndItsLoadFallWithPlatform():
 
 def testApexLadderDropsWithCube():
     game = Game(Level.load(campaignPaths()[71]))
-    after = game.replay("EENNNWWNSSS")[-1]
-    cube, = after.platforms
+    after = game.replay("SWNNEWSSWWNNWEEESSESNEEW")[-1]
+    beam, cube = after.platforms
     assert not cube.sunk
-    assert cube.blocks == ((0, 2, 6),)
-    assert cube.rung == (0, 2, 7)
+    assert cube.blocks == ((4, -1, 5),)
+    assert cube.rung == (4, -1, 6)
     game.level.validate(State.read(after.serialize()))
 
 
@@ -189,10 +189,12 @@ def testBackboneCubeLandsOnForkThenLosesSupport():
     game = Game(Level.load(campaignPaths()[73]))
     supported = game.replay("SWW")[-1]
     ladder, cube = supported.platforms
-    assert ladder.rung == (-4, 1, 2)
-    assert supported.fork == (-2, 1, 0)
-    assert cube.blocks == ((-2, 1, 1),) and not cube.sunk
+    assert ladder.rung == (-4, 1, 3)
+    assert supported.fork == (-2, 1, 1)
+    assert cube.blocks == ((-2, 1, 2),) and not cube.sunk
     game.level.validate(supported)
-    assert game.step("E").platforms[1].sunk
+    assert game.step("E").platforms[1] == cube.moved((1, 0, 0))
     assert game.undo() == supported
-    assert game.reset().platforms[1].blocks == ((-2, 1, 2),)
+    assert game.step("N").platforms[1].sunk
+    assert game.undo() == supported
+    assert game.reset().platforms[1].blocks == ((-2, 1, 3),)
